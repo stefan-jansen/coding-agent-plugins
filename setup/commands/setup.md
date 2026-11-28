@@ -79,6 +79,12 @@ for cand in "$HOME/agents/coding/plugins" "$HOME/coding-agent-plugins" "$HOME/ag
   if [ -f "$cand/.claude-plugin/marketplace.json" ]; then MARKET="$cand"; break; fi
 done
 [ -n "$MARKET" ] && echo "marketplace: $MARKET" || echo "marketplace: not found (will use placeholder)"
+
+# Candidates for canonical modules, and an existing table
+echo "--- module candidates ---"
+{ find . -maxdepth 3 -type d \( -name lib -o -name common \); find src -mindepth 1 -maxdepth 1 -type d; } 2>/dev/null \
+  | grep -vE '/(\.|archive/|legacy/|node_modules/)|__pycache__|egg-info' | sort
+grep -q '^## Canonical modules' AGENTS.md 2>/dev/null && echo "present: Canonical modules table"
 ```
 
 Interpret the report:
@@ -112,6 +118,12 @@ Cover, at minimum:
    is empty. Use `AskUserQuestion` for this discrete choice. If the project is
    Python (detected or chosen), ask whether to also scaffold Python tooling
    (Phase 5).
+5. **Workstreams** - does the project hold more than one workstream (research
+   tracks, apps or experiments that could share code)? If not, skip the rest.
+   If yes, ask for the canonical module of shared statistics and helpers, then
+   for each domain library (data access, costs, models), offering the Phase 1
+   candidates. If `AGENTS.md` already has the table, show it and ask only for
+   kinds of code it lacks.
 
 Adapt the depth to the project: a throwaway needs two questions; a system
 that will host real work deserves the full set. Play the answers back in
@@ -303,6 +315,9 @@ echo "infrastructure ready."
 
 If `AGENTS.md` already exists, do NOT overwrite it — offer to weave the
 interview answers into the existing file instead, and show the diff first.
+When the answers add nothing the file lacks, leave it byte-for-byte unchanged
+and say so. Never rewrite, reorder or reformat an existing "Canonical modules"
+table: append rows only for kinds of code it lacks, after its last row.
 
 Otherwise, write `AGENTS.md` with the **Write** tool (not bash), filling
 `Purpose`, `What this repo deliberately is NOT`, `Code vs data layout`, and
@@ -332,6 +347,18 @@ Use this structure:
 
 - <interview: load-bearing constraints; omit the section only if the user
   confirmed there are none yet>
+
+## Canonical modules
+
+<only when the project has more than one workstream; omit the section otherwise>
+
+| Kind of code | Module |
+|---|---|
+| <interview, one row per answer, in the order given> | `<path>` |
+
+Reuse order: first the module this table names for that kind of code, extended
+in place; then the shared libraries named in `~/AGENTS.md`; a function whose
+use proves general moves into a shared library, with its tests.
 
 ## Common bash invocations
 
