@@ -1,6 +1,6 @@
 # Setup Plugin
 
-**Version**: 2.0.0
+**Version**: 2.5.0
 **Purpose**: Project initialization and Claude Code configuration
 
 ## Overview
@@ -30,10 +30,16 @@ Bootstrap the current directory. Works on an empty folder or an existing repo.
    (Python / Node / Go / Rust), and a local plugin marketplace to wire in.
 2. **Interviews** — a short, one-question-at-a-time pass to capture the project's
    purpose, what it deliberately is NOT, and any hard rules. Skips anything the
-   detection already answered.
+   detection already answered. A project with more than one workstream is asked
+   for its canonical modules (shared statistics and helpers, each domain
+   library), offered the `lib/`, `common/` and `src/<pkg>/` directories it
+   found.
 3. **Generates** (idempotent — never clobbers existing files):
    - `AGENTS.md` — canonical project doc, filled from the interview (not a
      placeholder skeleton)
+   - a "Canonical modules" table in `AGENTS.md` (kind of code, module) with
+     the reuse order, for a multi-workstream project only. A re-run keeps an
+     existing table as it is and only appends rows for kinds of code it lacks
    - no `CLAUDE.md`: Claude Code reads `AGENTS.md` natively (v2.1.277+), and a
      `CLAUDE.md` in the project or a parent directory would turn that off
    - `.workspace/{memory,memory-auto,transitions,work}` — shared Claude + Codex
