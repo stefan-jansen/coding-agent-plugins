@@ -18,8 +18,6 @@ set -euo pipefail
 # ../coding-agent-toolkit. In --check mode a missing toolkit is a skip (pass),
 # so contributors who cloned only this repo are not blocked.
 
-STEPS=(align continue decompose delegate handoff next-issue plan-issues ship)
-
 PLUGINS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="$PLUGINS_ROOT/workflow/skills"
 TOOLKIT_DIR="${TOOLKIT_DIR:-$PLUGINS_ROOT/../coding-agent-toolkit}"
@@ -38,21 +36,27 @@ if [[ ! -d "$SRC" ]]; then
   exit 1
 fi
 
+# Every skill directory in the toolkit is vendored, so a step added there cannot be
+# left out here. Python caches are not part of a skill.
+STEPS=()
+for d in "$SRC"/*/; do STEPS+=("$(basename "$d")"); done
+if [[ ${#STEPS[@]} -eq 0 ]]; then
+  echo "sync-from-toolkit: ERROR no skills under $SRC" >&2
+  exit 1
+fi
+
 drift=0
 for s in "${STEPS[@]}"; do
-  if [[ ! -d "$SRC/$s" ]]; then
-    echo "sync-from-toolkit: ERROR source step missing: $SRC/$s" >&2
-    exit 1
-  fi
   if [[ $CHECK -eq 1 ]]; then
-    if ! diff -r "$SRC/$s" "$DEST/$s" >/dev/null 2>&1; then
+    if ! diff -r -x __pycache__ "$SRC/$s" "$DEST/$s" >/dev/null 2>&1; then
       echo "DRIFT: workflow/skills/$s differs from toolkit source" >&2
-      diff -r "$SRC/$s" "$DEST/$s" >&2 || true
+      diff -r -x __pycache__ "$SRC/$s" "$DEST/$s" >&2 || true
       drift=1
     fi
   else
     rm -rf "$DEST/$s"
     cp -R "$SRC/$s" "$DEST/$s"
+    find "$DEST/$s" -name __pycache__ -type d -prune -exec rm -rf {} +
     echo "synced: workflow/skills/$s"
   fi
 done
