@@ -22,7 +22,7 @@
       "name": "workflow",
       "source": "./workflow",
       "description": "Structured development workflow - explore, plan, implement, deliver",
-      "version": "1.6.3",
+      "version": "1.8.0",
       "keywords": [
         "workflow",
         "tasks",

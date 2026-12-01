@@ -1,7 +1,8 @@
 # Vendored workflow steps
 
-These seven step directories (`align`, `continue`, `delegate`, `handoff`,
-`next-issue`, `plan-issues`, `ship`) are **vendored copies**. The source of truth is
+Every step directory here that also exists under the toolkit's `skills/` (today
+`align`, `backlog-review`, `continue`, `decompose`, `delegate`, `handoff`,
+`next-issue`, `plan-issues`, `ship`) is a **vendored copy**. The source of truth is
 [coding-agent-toolkit](https://github.com/stefan-jansen/coding-agent-toolkit)
 (`skills/<step>/`).
 
