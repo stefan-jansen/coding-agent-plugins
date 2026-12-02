@@ -159,6 +159,10 @@ def _run(decl, variant, watch_lines):
         "VERIFICATION_TRACE_DIR": trace_dir,
         "VERIFICATION_TRACE_LINES": ",".join(f"{p}:{n}" for p, n in watch_lines),
         "PYTHONPATH": os.pathsep.join(filter(None, [TRACE_DIR, os.environ.get("PYTHONPATH")])),
+        # Bytecode compiled afresh for every run: Python reuses a cached pyc whose recorded
+        # mtime and size match the source, so a same-size mutation written in the same second
+        # as the original would run the original.
+        "PYTHONPYCACHEPREFIX": os.path.join(trace_dir, "pycache"),
     }
     cmd = [*decl["command"], "-p", "no:cacheprovider", decl["test"]]
     functions, lines = set(), set()

@@ -5,8 +5,10 @@ a check that repeats the producer's own assignment, a mutation that never runs, 
 the test never applies, and a mutation that breaks the import instead of reaching the test.
 """
 
+import importlib.util
 import json
 import os
+import py_compile
 import subprocess
 import sys
 
@@ -196,6 +198,24 @@ def test_row_counted_horizon_on_gapped_bars_is_accepted(repo):
     assert "fixture (both runs): RAW in test_pipeline.py" in r.stdout
     assert "violated run: exit 1" in r.stdout
     assert (repo / "labels.py").read_text() == LABELS
+
+
+def test_mutation_is_seen_past_cached_bytecode_of_the_original(repo):
+    # Prevents: the violated run loading cached bytecode of the unmutated module, so a test
+    # that catches the mutation is reported as passing on it. Python reuses a timestamp pyc
+    # whose recorded mtime and size match the source, which a same-size mutation written in
+    # the second the original was last written does; a hash pyc that is never checked stands
+    # in for that cache here, deterministically.
+    source = str(repo / "labels.py")
+    py_compile.compile(
+        source,
+        cfile=importlib.util.cache_from_source(source),
+        doraise=True,
+        invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH,
+    )
+    r = violate(repo, "test_labels_span_the_horizon", {"mutation": ROW_LABEL})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "violated run: exit 1" in r.stdout
 
 
 def test_check_on_a_hand_built_frame_is_rejected(repo):
