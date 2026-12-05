@@ -160,14 +160,24 @@ for cand in "$HOME/agents/coding/plugins" "$HOME/coding-agent-plugins" "$HOME/ag
 done
 [ -n "$MARKET" ] || MARKET="~/path/to/coding-agent-plugins"
 
+# settings.json is committed, so it must not name this machine's absolute
+# marketplace path: on a second machine that checks the repo out elsewhere
+# (/home vs /Users) the project-level `local` entry overrides the working
+# user-level one and no plugin loads. Write the marketplace block only when the
+# user settings do not already define `local`.
+MARKET_BLOCK=""
+if ! python3 -c 'import json,os,sys; d=json.load(open(os.path.expanduser("~/.claude/settings.json"))); sys.exit(0 if "local" in d.get("extraKnownMarketplaces",{}) else 1)' 2>/dev/null; then
+  MARKET_BLOCK="  \"extraKnownMarketplaces\": {
+    \"local\": { \"source\": { \"source\": \"directory\", \"path\": \"$MARKET\" } }
+  },"
+fi
+
 # settings.json — only if absent (never clobber a real one)
 if [ ! -f "$CL/settings.json" ]; then
 cat > "$CL/settings.json" << SETTINGS_EOF
 {
-  "extraKnownMarketplaces": {
-    "local": { "source": { "source": "directory", "path": "$MARKET" } }
-  },
-  "enabledPlugins": {
+${MARKET_BLOCK:+$MARKET_BLOCK
+}  "enabledPlugins": {
     "system@local": true,
     "workflow@local": true,
     "memory@local": true,
