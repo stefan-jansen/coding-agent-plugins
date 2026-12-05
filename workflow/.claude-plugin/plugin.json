@@ -1,6 +1,6 @@
 {
   "name": "workflow",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "description": "The align -> ship workflow: spec, issues, implementation, delivery, and session handoffs",
   "author": {
     "name": "Claude Code Framework"

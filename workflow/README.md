@@ -12,22 +12,35 @@ documentation, and this file only says what exists and how the pieces fit.
 ## The pipeline
 
 ```
-align ──▶ decompose ──▶ plan-issues ──▶ next-issue ──▶ ship
-spec.md   plan.md   milestone       branch, impl,   squash-merge,
-                    + issues        tests, PR       close milestone
+align ──▶ decompose ──▶ plan-issues ──▶ next-issue ◀──▶ ship
+spec.md   plan.md       milestone,      claim issue-<N>, gate, squash-merge
+approved  checked       parent, sub-    impl, tests, PR  each issue PR; close
+once                    issues, Project with evidence    milestone when done
 ```
 
 | Step | Kind | Does |
 |---|---|---|
-| `/align` | skill | Surveys the repo and prior work read-only, then interrogates you into `spec.md`: a verifiable end-state covering both what you want and what already exists. Give it a brief (`/align @brief.md`) and it only asks what the brief left open. |
-| `/decompose` | skill | Decomposes `spec.md` into `plan.md`: one milestone, numbered issues, each separately verifiable. Asks you nothing - the spec is the contract. Validates the file with `check_plan.py` before handing off, in the exact shape `/plan-issues` parses. Not named `plan`: on Claude Code `/plan` is the built-in plan-mode prefix and cannot be claimed by a skill. |
-| `/plan-issues` | skill | Creates a GitHub milestone and one issue per chunk. Dry-run unless you pass `--apply`. |
-| `/next-issue` | skill | Takes the lowest-numbered open issue in the active milestone: branch, implementation, tests, `Closes #N`, PR. |
-| `/ship` | skill | Verifies every milestone issue has a closing-footer commit, squash-merges, confirms the issues auto-closed, closes the milestone. |
+| `/align` | skill | Surveys the repo and prior work read-only, decides whether an interview is needed and which structure fits (one issue, a milestone, or a Project), then writes `spec.md`. Give it a brief (`/align @brief.md`) and it only asks what the brief left open. |
+| `/decompose` | skill | Decomposes `spec.md` into `plan.md`: numbered issues, each separately verifiable, every acceptance criterion covered. Asks you nothing - the spec is the contract. Validates the file with `check_plan.py`. Not named `plan`: on Claude Code `/plan` is the built-in plan-mode prefix and cannot be claimed by a skill. |
+| `/plan-issues` | skill | Creates the milestone with its due date, a parent issue and one sub-issue per plan entry, or a single issue for a one-issue plan. Dry-run unless you pass `--apply`. |
+| `/next-issue` | skill | Claims the first ready issue by pushing branch `issue-<N>` with a draft PR, so two sessions never take the same issue, then implements it with tests and a PR body holding Reuse, Performance and Tests sections. |
+| `/ship` | skill | Merges each ready issue PR whose gate passes (the three sections and every test its issue names), then closes the milestone and its parent once no sub-issue is open. In a public repo it asks once for all ready PRs. |
 
-`Closes #N` is what makes this bubble up: a merged PR closes its issue, and the
-last issue closing closes the milestone. GitHub holds the state; the file each
-step writes is the contract the next step reads instead of re-deriving it.
+After you approve the spec, each step runs the next one itself; `next-issue`
+and `ship` alternate until the milestone closes. Every step stops to ask only
+when a check still fails after two fix attempts, a decision is open that the
+spec does not settle, an action needs your confirmation, or a usage limit is
+reached.
+
+### Merge guard
+
+`hooks/hooks.json` registers `skills/ship/merge_guard.py` as a PreToolUse hook
+on Bash. When a command merges a PR (`gh pr merge`, or a `PUT .../pulls/N/merge`
+through `gh api`), the guard runs ship's gate and the PR's status checks and
+denies the merge with every reason, in every project where this plugin is
+enabled. Commands that only mention a merge pass without a GitHub call. A merge
+whose repo or PR number is a shell variable is denied, since the hook cannot
+expand it: write them literally.
 
 Nothing invokes `/align` on its own. If you want work to start there by
 default, say so in your `AGENTS.md` - and write it as a directive. A rule that
