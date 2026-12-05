@@ -92,7 +92,7 @@
     {
       "name": "roborev",
       "source": "./roborev",
-      "description": "SessionStart summary of open roborev reviews on the current branch \u2014 pairs with the /setup:project roborev init step",
+      "description": "SessionStart summary of open roborev reviews on the current branch - pairs with the /setup:project roborev init step",
       "version": "0.1.1",
       "keywords": [
         "roborev",
