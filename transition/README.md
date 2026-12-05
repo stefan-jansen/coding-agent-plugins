@@ -15,7 +15,7 @@ Beyond just session continuity, transitions create an **automatic project histor
 
 Over time, transitions become more valuable than commit history—they capture the *thinking* behind changes, not just the changes themselves.
 
-**Storage location**: Hooks write to `.workspace/transitions/` (shared workspace for Claude Code and Codex). Run `/setup` first to scaffold `.workspace/`.
+**Storage location**: Hooks write to `.workspace/transitions/` (shared workspace for Claude Code and Codex). Run `/setup:project` first to scaffold `.workspace/`.
 
 Set `CLAUDE_TRANSITIONS_DIR` to put them somewhere else - absolute, or relative
 to the project root. Same rule as the memory plugin's `CLAUDE_MEMORY_DIR`, and

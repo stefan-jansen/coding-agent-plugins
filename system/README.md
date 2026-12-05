@@ -41,11 +41,11 @@ Interactive configuration management:
 /config reset
 ```
 
-> **Project setup moved to the `setup` plugin.** Use `/setup` (interview-driven
+> **Project setup moved to the `setup` plugin.** Use `/setup:project` (interview-driven
 > bootstrap of the current project) and `/setup:user` (global user config). The
 > old `/setup:python`, `/setup:javascript`, `/setup:existing`,
 > `/setup:statusline` commands and the `system:project-setup` skill were
-> consolidated into `/setup`.
+> consolidated into `/setup:project`.
 
 ### /audit
 **Purpose**: Validate framework compliance and configuration
@@ -129,7 +129,7 @@ Codex binding: `~/.codex/prompts/instructions-audit.md`.
 
 ### Project Initialization
 ```bash
-/setup                   # Interview-driven bootstrap of the current project (setup plugin)
+/setup:project                   # Interview-driven bootstrap of the current project (setup plugin)
 /audit                   # Verify setup correct
 ```
 
@@ -160,7 +160,7 @@ Codex binding: `~/.codex/prompts/instructions-audit.md`.
 - Keep configuration in version control
 
 ### Setup
-- Use `/setup` to bootstrap the current project (empty or existing); it detects
+- Use `/setup:project` to bootstrap the current project (empty or existing); it detects
   the language and interviews you for the `AGENTS.md` content
 - Use `/setup:user` once to configure global preferences
 

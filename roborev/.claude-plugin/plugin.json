@@ -1,7 +1,7 @@
 {
   "name": "roborev",
   "version": "0.1.1",
-  "description": "Surface open roborev reviews at session start. Pairs with the /setup:* roborev init step.",
+  "description": "Surface open roborev reviews at session start. Pairs with the /setup:project roborev init step.",
   "author": {
     "name": "Claude Code Framework"
   },

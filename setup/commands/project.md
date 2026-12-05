@@ -4,7 +4,7 @@ argument-hint: "[project-name]"
 description: Bootstrap a project's agent infrastructure (.workspace/ + AGENTS.md, no CLAUDE.md) through a short interview. Detects language and existing setup; idempotent; produces the canonical Claude + Codex shared layout.
 ---
 
-# /setup — bootstrap a project for Claude + Codex
+# /setup:project — bootstrap a project for Claude + Codex
 
 You are running the **SETUP** step. Your job: take the current directory —
 empty, or an existing repo — and bring it to the canonical agent layout that
@@ -402,7 +402,7 @@ demand, like any other memory file.
 The setting is per-machine, not committed: Claude Code accepts only an absolute
 path or one starting with `~/`, and a relative path is ignored silently, so the
 value names this checkout and the other machine sets its own. After cloning,
-run `/setup` again or write the file by hand; `bin/auto_memory.py` in the memory
+run `/setup:project` again or write the file by hand; `bin/auto_memory.py` in the memory
 plugin reports which store is live.
 
 It sits outside `.workspace/memory/` on purpose: the memory plugin recurses

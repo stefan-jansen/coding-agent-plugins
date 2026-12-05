@@ -7,7 +7,7 @@
 
 Two commands, one job each:
 
-- **`/setup`** — bootstrap *this* project (the current directory) to the
+- **`/setup:project`** — bootstrap *this* project (the current directory) to the
   canonical Claude + Codex layout, through a short interview.
 - **`/setup:user`** — set up your *global* `~/AGENTS.md` (a different scope:
   cross-agent user config, not a project).
@@ -15,13 +15,13 @@ Two commands, one job each:
 There used to be six overlapping setup commands (`python`, `javascript`,
 `existing`, `statusline`, `transitions`, plus a `system:project-setup` skill and
 a legacy user-level `setup-project` command). They produced drifted copies of
-the same templates and it was never clear which to run. `/setup` subsumes all of
+the same templates and it was never clear which to run. `/setup:project` subsumes all of
 them: it detects the environment, asks only what the files can't tell it, and is
 idempotent.
 
 ## Commands
 
-### `/setup [project-name]`
+### `/setup:project [project-name]`
 
 Bootstrap the current directory. Works on an empty folder or an existing repo.
 
@@ -52,8 +52,8 @@ Bootstrap the current directory. Works on an empty folder or an existing repo.
 **Usage**:
 ```bash
 cd ~/my-new-project
-/setup
-/setup my-project      # name override (defaults to the directory name)
+/setup:project
+/setup:project my-project      # name override (defaults to the directory name)
 ```
 
 ### `/setup:user [--force] [--from-existing] [--claude-only] [--codex-only] [--opencode]`
@@ -75,9 +75,9 @@ Enable in a project's `.claude/settings.json`:
 }
 ```
 
-For a truly empty folder, `/setup` needs the setup plugin available before any
+For a truly empty folder, `/setup:project` needs the setup plugin available before any
 project `settings.json` exists — so enable `setup@local` in your *global*
-`~/.claude/settings.json`, and `/setup` is then reachable in any new directory.
+`~/.claude/settings.json`, and `/setup:project` is then reachable in any new directory.
 
 ## Related Plugins
 

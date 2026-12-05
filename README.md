@@ -38,7 +38,7 @@ Run `/reload-plugins` in a running session to pick up a newly enabled or edited 
 | `transition` | PreCompact / PostCompact hooks | Write a session summary to `.workspace/transitions/YYYY-MM-DD/HHMMSS.md` on every compaction |
 | `development` | `/analyze` `/review` `/docs` `/test` `/fix` `/git` `/prepare-review` | Code analysis, review, TDD, debugging, docs, git |
 | `system` | `/audit` `/cleanup` `/status` | Framework health, cleanup, unified status view |
-| `setup` | `/setup` `/setup:user` | Project initialization (interview-driven) + global user config — enable once, disable after |
+| `setup` | `/setup:project` `/setup:user` | Project initialization (interview-driven) + global user config — enable once, disable after |
 | `codex` | `/codex:*` commands | Delegate work to OpenAI Codex from Claude Code |
 | `roborev` | SessionStart summary | Open roborev review status for the current branch |
 

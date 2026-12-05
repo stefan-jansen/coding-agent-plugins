@@ -26,7 +26,7 @@ The hook is silent when:
 - the command takes longer than the timeout
 
 This is the SessionStart hook only. The `roborev init` step that installs
-the post-commit reviewer hook is wired into `/setup` (default-Yes opt-in).
+the post-commit reviewer hook is wired into `/setup:project` (default-Yes opt-in).
 
 ## Install
 
@@ -41,7 +41,7 @@ The plugin is registered in the local marketplace. In a project's
 }
 ```
 
-`/setup:*` enables it by default when the user accepts the roborev
+`/setup:project` enables it by default when the user accepts the roborev
 opt-in question. To disable per-project, set the value to `false` or
 omit the entry.
 
@@ -53,7 +53,7 @@ itself uses a 500ms `timeout` on the `roborev list` invocation).
 
 ## Why this is its own plugin
 
-`/setup:*` could shell out to `roborev init` directly without a plugin,
+`/setup:project` could shell out to `roborev init` directly without a plugin,
 but the SessionStart summary needs a host-managed hook entry. Keeping
 both behaviours in one disable-able plugin lets projects opt out cleanly
 (e.g. scratch dirs that don't want background reviewers).

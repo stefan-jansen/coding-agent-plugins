@@ -69,7 +69,7 @@
       "name": "setup",
       "source": "./setup",
       "description": "Project initialization and Claude Code configuration",
-      "version": "2.5.0",
+      "version": "3.0.0",
       "keywords": [
         "setup",
         "initialization",
@@ -92,7 +92,7 @@
     {
       "name": "roborev",
       "source": "./roborev",
-      "description": "SessionStart summary of open roborev reviews on the current branch — pairs with /setup:* roborev init step",
+      "description": "SessionStart summary of open roborev reviews on the current branch — pairs with the /setup:project roborev init step",
       "version": "0.1.1",
       "keywords": [
         "roborev",

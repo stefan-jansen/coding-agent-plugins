@@ -1,6 +1,6 @@
 {
   "name": "setup",
-  "version": "2.5.0",
+  "version": "3.0.0",
   "description": "Project initialization and Claude Code configuration",
   "author": {
     "name": "Claude Code Framework"
@@ -12,8 +12,8 @@
     "project"
   ],
   "commands": [
-    "./commands/setup.md",
-    "./commands/setup:user.md"
+    "./commands/project.md",
+    "./commands/user.md"
   ],
   "license": "MIT"
 }

@@ -99,7 +99,7 @@ a shared path convention so state stays in one place:
 | `.claude/settings.json`, `.claude/hooks/`, `.claude/commands/` | Claude only | Claude Code config. |
 | `~/.codex/` | Codex only | Codex global config. |
 
-**New projects**: scaffold `.workspace/`-shaped from day one. `/setup` (in this
+**New projects**: scaffold `.workspace/`-shaped from day one. `/setup:project` (in this
 plugin) produces this layout. Do NOT seed `.claude/memory/`,
 `.claude/transitions/`, or `.claude/work/`.
 
