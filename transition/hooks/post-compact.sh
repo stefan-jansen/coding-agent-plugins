@@ -4,8 +4,10 @@
 # Receives JSON on stdin with:
 #   { "trigger": "manual"|"auto", "compact_summary": "..." }
 #
-# Writes the summary to a timestamped <transitions>/YYYY-MM-DD/HHMMSS.md, where
-# <transitions> is $CLAUDE_TRANSITIONS_DIR or .workspace/transitions/.
+# Writes the summary to <transitions>/YYYY-MM-DD/<name>, where <transitions> is
+# $CLAUDE_TRANSITIONS_DIR or .workspace/transitions/ and <name> is the first free of
+# HHMMSS.md, HHMMSS-2.md, HHMMSS-3.md, ..., created exclusively, so a summary never
+# replaces another one written in the same second.
 # The hook script does the file I/O — no Claude permissions needed.
 #
 # Exit 0: stdout shown to user (we stay silent)
@@ -35,9 +37,8 @@ except: print('unknown')
 # Skip if no summary
 [ -z "$SUMMARY" ] && exit 0
 
-# Write to a timestamped transition file under the transitions directory.
-# Timestamped (HHMMSS.md) is the standard for all transition files, matching
-# /handoff — one file per event, no hour-based grouping.
+# Write to a timestamped transition file under the transitions directory: one
+# file per event, no hour-based grouping.
 PROJECT_ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 TODAY=$(date +%Y-%m-%d)
 STAMP=$(date +%H%M%S)
@@ -56,9 +57,23 @@ else
 fi
 
 DIR="$TRANSITIONS_DIR/$TODAY"
-FILE="$DIR/${STAMP}.md"
+mkdir -p "$DIR" || exit 0
 
-mkdir -p "$DIR"
+# The naming rule, shared with /handoff (coding-agent-toolkit skills/handoff/
+# transition_path.py, which uses the UTC clock where this hook uses local time): the
+# first free of HHMMSS.md, HHMMSS-2.md, HHMMSS-3.md, ... Each name is created with
+# noclobber, which opens with O_EXCL, so of two writers racing for one name exactly one
+# gets it and the other moves to the next. The cap stops a loop on an unwritable
+# directory.
+FILE=""
+for k in $(seq 1 1000); do
+    if [ "$k" -eq 1 ]; then name="${STAMP}.md"; else name="${STAMP}-${k}.md"; fi
+    if ( set -C; : > "$DIR/$name" ) 2>/dev/null; then
+        FILE="$DIR/$name"
+        break
+    fi
+done
+[ -z "$FILE" ] && { echo "post-compact: no free transition name in $DIR" >&2; exit 0; }
 
 cat > "$FILE" << EOF
 # Compact summary ($TRIGGER) - $TODAY $NOW
