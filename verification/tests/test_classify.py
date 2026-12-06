@@ -35,10 +35,6 @@ def store(tmp_path):
     return tmp_path
 
 
-def test_ci_must_fail():
-    assert False, "temporary: CI must turn red"
-
-
 def test_other_family_answer_not_in_prompt(store):
     # Prevents: the second family anchoring on the first family's classification.
     prompts = []
