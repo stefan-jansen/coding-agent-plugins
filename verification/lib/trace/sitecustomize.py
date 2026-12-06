@@ -9,8 +9,11 @@ When $VERIFICATION_TRACE_DIR is set, each process writes <pid>.json there at exi
 Functions are every Python function or module body that started. Lines are recorded only for
 the file:line pairs listed in $VERIFICATION_TRACE_LINES (comma-separated), which is where a
 code mutation was applied. A child started with its own env keeps the trace, because subprocess.Popen
-adds the trace variables back. A child that ends with os._exit (a multiprocessing worker), is
-killed, or is started by os.exec*/os.posix_spawn with a scrubbed environment writes nothing. Any sitecustomize later on sys.path still runs.
+adds the trace variables back. A Python child started with -S, -I or -E would not load this
+module, so subprocess.Popen starts it through _verification_bootstrap.py, which loads it and
+then runs the child's target unchanged. A child that ends with os._exit (a multiprocessing
+worker), is killed, or is started by os.exec*/os.posix_spawn with a scrubbed environment writes
+nothing. Any sitecustomize later on sys.path still runs.
 """
 
 import atexit
@@ -83,7 +86,9 @@ def _propagate():
     keys = ("VERIFICATION_TRACE_DIR", "VERIFICATION_TRACE_LINES")
 
     class Popen(subprocess.Popen):
-        def __init__(self, *args, env=None, **kwargs):
+        def __init__(self, args, *rest, env=None, **kwargs):
+            if not kwargs.get("shell"):
+                args = _through_bootstrap(args, here)
             if env is not None:
                 env = dict(env)
                 for key in keys:
@@ -91,9 +96,67 @@ def _propagate():
                 paths = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]
                 if here not in paths:
                     env["PYTHONPATH"] = os.pathsep.join([here, *paths])
-            super().__init__(*args, env=env, **kwargs)
+            super().__init__(args, *rest, env=env, **kwargs)
 
     subprocess.Popen = Popen
+
+
+_UNTRACED = set("SIE")  # options under which the interpreter does not load this module
+
+
+def _is_python(program):
+    program = os.fspath(program)
+    if isinstance(program, bytes):
+        return False
+    if os.path.realpath(program) == os.path.realpath(sys.executable):
+        return True
+    name = os.path.basename(program)
+    return name.startswith("python") and not name[6:].strip("0123456789.")
+
+
+def _through_bootstrap(args, here):
+    """`args` restarted through _verification_bootstrap.py when it starts Python with an option
+    that keeps this module from loading; otherwise unchanged."""
+    if not isinstance(args, (list, tuple)) or not args or not _is_python(args[0]):
+        return args
+    args = list(args)
+    options, flags, i = [], set(), 1
+    while i < len(args):
+        arg = args[i]
+        if not isinstance(arg, str) or not arg.startswith("-") or arg == "-":
+            break
+        if arg.startswith("--"):
+            taken = 2 if arg == "--check-hash-based-pycs" else 1
+            options += args[i : i + taken]
+            i += taken
+            continue
+        for j, ch in enumerate(arg[1:], 1):
+            if ch in "cm":
+                if j > 1:
+                    options.append(arg[:j])
+                if arg[j + 1 :]:
+                    value, rest = arg[j + 1 :], args[i + 1 :]
+                elif i + 1 < len(args):
+                    value, rest = args[i + 1], args[i + 2 :]
+                else:
+                    return args
+                if not flags & _UNTRACED:
+                    return args
+                bootstrap = os.path.join(here, "_verification_bootstrap.py")
+                return [args[0], *options, bootstrap, "-" + ch, value, *rest]
+            if ch in "WX":
+                taken = 1 if arg[j + 1 :] else 2
+                options += args[i : i + taken]
+                i += taken
+                break
+            flags.add(ch)
+        else:
+            options.append(arg)
+            i += 1
+    if i >= len(args) or args[i] == "-" or not flags & _UNTRACED:
+        return args
+    bootstrap = os.path.join(here, "_verification_bootstrap.py")
+    return [args[0], *options, bootstrap, "--", args[i], *args[i + 1 :]]
 
 
 def _chain():
@@ -118,4 +181,5 @@ if _directory and os.path.isdir(_directory):
         _start_tracing()
     atexit.register(_dump, _directory)
     _propagate()
-_chain()
+if __name__ == "sitecustomize":
+    _chain()

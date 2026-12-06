@@ -15,6 +15,7 @@ import sys
 import pytest
 
 BIN = os.path.join(os.path.dirname(__file__), "..", "bin", "verification")
+TRACE_DIR = os.path.join(os.path.dirname(__file__), "..", "lib", "trace")
 
 OBSERVATIONS = '''\
 BAR = 1
@@ -128,6 +129,16 @@ def test_labels_from_the_stage_script_in_a_clean_environment():
         check=True,
         env={"PATH": "/usr/bin:/bin"},
     )
+    labels = json.loads(run.stdout)
+    assert labels and all(x["exit_t"] - x["t"] == 2 for x in labels)
+
+
+def test_labels_from_the_stage_script_without_site():
+    import json
+    import subprocess
+    import sys
+
+    run = subprocess.run([sys.executable, "-S", "stage.py"], capture_output=True, text=True, check=True)
     labels = json.loads(run.stdout)
     assert labels and all(x["exit_t"] - x["t"] == 2 for x in labels)
 """
@@ -447,3 +458,72 @@ def test_deletion_of_code_the_test_never_reaches_is_rejected(tmp_path):
     r = violate_rows(tmp_path, "    n = 0\n")
     assert r.returncode == 1
     assert "lines the mutation deletes from rows.py never executed" in r.stderr
+
+
+def test_producer_run_in_a_child_without_site_is_traced(repo):
+    # Prevents: rejecting a sound test whose stage runs as `python -S`, as a stdlib-only check
+    # does: without `site` the interpreter never loads the tracer, so the producer looked unrun.
+    r = violate(
+        repo, "test_labels_from_the_stage_script_without_site", {"mutation": ROW_LABEL}, "labels.py"
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "violated run: exit 1" in r.stdout
+
+
+PROBE = """\
+import json
+import sys
+
+def report():
+    print(json.dumps({
+        "path": sys.path, "argv": sys.argv, "name": __name__, "file": globals().get("__file__"),
+        "site": "site" in sys.modules, "flags": [sys.flags.no_site, sys.flags.isolated,
+        sys.flags.ignore_environment],
+    }))
+
+report()
+"""
+
+CHILDREN = """\
+import json
+import subprocess
+import sys
+
+CODE = open("probe.py").read()
+out = []
+for opts in (["-S", "-m", "probe", "a"], ["-I", "probe.py", "a"], ["-Ec", CODE, "a"]):
+    run = subprocess.run([sys.executable, *opts], capture_output=True, text=True)
+    out.append([run.returncode, run.stdout, run.stderr])
+print(json.dumps(out))
+"""
+
+
+def test_isolated_child_runs_as_it_would_untraced(tmp_path):
+    # Prevents: a child that the trace restarts to get around -S, -I or -E running differently
+    # from how it runs untraced (another sys.path, argv or __main__, or `site` loaded), so the
+    # test checks something other than what it checks outside `verification violate`; and the
+    # same child left untraced.
+    (tmp_path / "probe.py").write_text(PROBE)
+    (tmp_path / "children.py").write_text(CHILDREN)
+    trace_dir = tmp_path / "trace"
+    trace_dir.mkdir()
+    env = {**os.environ, "PYTHONPATH": TRACE_DIR, "VERIFICATION_TRACE_DIR": str(trace_dir)}
+
+    def children(env):
+        run = subprocess.run(
+            [sys.executable, "children.py"], cwd=tmp_path, env=env, capture_output=True, text=True
+        )
+        assert run.returncode == 0, run.stderr
+        return json.loads(run.stdout)
+
+    traced = children(env)
+    untraced = children({k: v for k, v in env.items() if k != "VERIFICATION_TRACE_DIR"})
+    assert [c[0] for c in untraced] == [0, 0, 0], untraced
+    assert traced == untraced
+    ran = set()
+    for path in trace_dir.glob("*.json"):
+        ran |= {
+            (os.path.basename(f), name) for f, name in json.loads(path.read_text())["functions"]
+        }
+    assert ("probe.py", "report") in ran
+    assert ("<string>", "report") in ran
