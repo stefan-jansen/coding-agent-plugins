@@ -17,6 +17,10 @@ set -euo pipefail
 # The toolkit is located via $TOOLKIT_DIR, else the sibling
 # ../coding-agent-toolkit. In --check mode a missing toolkit is a skip (pass),
 # so contributors who cloned only this repo are not blocked.
+#
+# A sync records the toolkit commit it copied in workflow/skills/.toolkit-commit,
+# so CI can check the vendored copy against that commit rather than against
+# whatever the toolkit's main holds by then. Sync from a clean toolkit checkout.
 
 PLUGINS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="$PLUGINS_ROOT/workflow/skills"
@@ -60,6 +64,15 @@ for s in "${STEPS[@]}"; do
     echo "synced: workflow/skills/$s"
   fi
 done
+
+if [[ $CHECK -eq 0 ]]; then
+  if ! git -C "$TOOLKIT_DIR" diff --quiet HEAD -- skills 2>/dev/null; then
+    echo "sync-from-toolkit: WARNING toolkit skills/ has uncommitted changes;" \
+      "the recorded commit does not match what was copied." >&2
+  fi
+  git -C "$TOOLKIT_DIR" rev-parse HEAD > "$DEST/.toolkit-commit"
+  echo "recorded: workflow/skills/.toolkit-commit $(cat "$DEST/.toolkit-commit")"
+fi
 
 if [[ $CHECK -eq 1 ]]; then
   if [[ $drift -ne 0 ]]; then
