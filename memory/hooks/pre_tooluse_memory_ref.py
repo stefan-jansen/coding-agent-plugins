@@ -64,9 +64,11 @@ from typing import Iterable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bin"))
 try:
+    from memory_dir import project_root as resolve_project_root
     from memory_dir import resolve as resolve_memory_dir
     from memory_files import relative_key
 except ImportError:  # pragma: no cover - plugin tree is incomplete
+    resolve_project_root = None
     resolve_memory_dir = None
     relative_key = None
 
@@ -113,10 +115,10 @@ def _candidate_paths(tool_name: str, tool_input: dict) -> Iterable[str]:
             yield value
 
 
-def _resolve(project_root: Path, raw: str) -> Path:
+def _resolve(base: Path, raw: str) -> Path:
     p = Path(raw)
     if not p.is_absolute():
-        p = project_root / p
+        p = base / p
     try:
         return p.resolve(strict=False)
     except OSError:
@@ -240,20 +242,21 @@ def main() -> int:
         return 0
     tool_input = payload.get("tool_input") or {}
 
-    cwd_raw = payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
-    project_root = Path(cwd_raw).resolve()
-
-    if resolve_memory_dir is None or relative_key is None:
+    if resolve_project_root is None or resolve_memory_dir is None or relative_key is None:
         return 0
+    # Relative paths in the tool input are relative to the shell's directory (`cwd`);
+    # the memory directory belongs to the project root, which `cwd` may sit below.
+    cwd_raw = payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     try:
-        memory_dir = resolve_memory_dir(project_root).resolve(strict=False)
+        cwd = Path(cwd_raw).resolve()
+        memory_dir = resolve_memory_dir(resolve_project_root(cwd)).resolve(strict=False)
     except OSError:
         return 0
 
     # Group bumps by memory_dir so we issue one sidecar write per project.
     by_dir: dict[Path, set[str]] = {}
     for raw in _candidate_paths(tool_name, tool_input):
-        resolved = _resolve(project_root, raw)
+        resolved = _resolve(cwd, raw)
         match = _project_memory_match(resolved, memory_dir)
         if not match:
             continue

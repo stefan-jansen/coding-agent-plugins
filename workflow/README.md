@@ -83,25 +83,24 @@ These are Claude-only and have no Codex mirror. They track work in
 Both agents read these paths natively, which is what makes swapping hosts
 mid-feature work. There is deliberately no "run as the other host" command.
 
-Each of the three is relocatable through the `env` block of the project's
-`.claude/settings.json` - `CLAUDE_WORK_DIR`, `CLAUDE_TRANSITIONS_DIR`,
-`CLAUDE_MEMORY_DIR`, each absolute or relative to the project root:
+Memory and transitions are relocatable through the `env` block of the project's
+`.claude/settings.json` - `CLAUDE_MEMORY_DIR` and `CLAUDE_TRANSITIONS_DIR`, each
+absolute or relative to the project root:
 
 ```json
-{"env": {"CLAUDE_MEMORY_DIR": "memory", "CLAUDE_WORK_DIR": "work"}}
+{"env": {"CLAUDE_MEMORY_DIR": "memory"}}
 ```
 
-`.workspace/` is the default because it keeps agent state out of the way in a
-normal codebase. A repo that *is* the agent workspace has no second thing to
-stay out of the way of, and should point memory and work at the root - those are
-curated, hand-edited content, and burying them under `.workspace/` in a repo
-that is nothing but agent state only adds a level.
+The hooks that write these directories root them at `$CLAUDE_PROJECT_DIR`, never at
+the session's current directory, so a `cd` into a subdirectory does not start a
+second `.workspace/` there; `scripts/test_hook_roots.sh` runs every registered hook
+from a subdirectory to check it. Relocating either directory without setting its
+variable does not work - the hooks recreate the default path.
 
-Transitions are the exception and the example above leaves them alone
-deliberately: they are machine-written session logs, so `.workspace/transitions/`
-stays the right home even in that repo. Relocating any of the three without
-setting its variable does not work - the hooks recreate the default path.
-`bin/test_work_dir.sh` covers the resolution rules.
+Work units have no variable: the skills find them by walking up from the current
+directory to `.workspace/work/` or `work/`. A repo that *is* the agent workspace can
+keep memory and work at the root, since they are curated, hand-edited content;
+transitions are machine-written session logs and stay in `.workspace/transitions/`.
 
 ## Naming
 
