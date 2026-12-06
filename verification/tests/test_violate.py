@@ -379,3 +379,71 @@ def test_a_relative_root_is_resolved_from_the_declaration(repo, tmp_path_factory
         cwd=elsewhere,
     )
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+ROWS = """\
+def rows(paths, upper=False):
+    out, failed = [], False
+    for p in paths:
+        if p.startswith("missing"):
+            failed = True
+            continue
+        out.append(p)
+        if upper:
+            out.append(p.upper())
+    if failed:
+        return []
+    return out
+
+
+def count(paths):
+    n = 0
+    for p in paths:
+        n += 1
+    return n
+"""
+
+ROWS_TEST = """\
+from rows import rows
+
+
+def test_a_missing_path_yields_no_rows():
+    assert rows(["a", "missing-b"]) == []
+"""
+
+
+def violate_rows(tmp_path, old):
+    (tmp_path / "rows.py").write_text(ROWS)
+    (tmp_path / "test_rows.py").write_text(ROWS_TEST)
+    decl = {
+        "test": "test_rows.py::test_a_missing_path_yields_no_rows",
+        "root": str(tmp_path),
+        "command": [sys.executable, "-m", "pytest", "-q"],
+        "producer": "rows.py",
+        "variant": {"mutation": {"file": "rows.py", "old": old, "new": ""}},
+        "fixture": "the paths in test_rows.py",
+    }
+    (tmp_path / "violation.json").write_text(json.dumps(decl))
+    return subprocess.run(
+        [sys.executable, BIN, "violate", str(tmp_path / "violation.json")],
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_deletion_after_a_branch_the_test_skips_is_accepted(tmp_path):
+    # Prevents: rejecting a deletion the test reaches because the line before it is the body of
+    # an `if` the test does not enter, as when a later change added `if upper:` above the
+    # deleted guard in the workflow 1.9.0 trial.
+    r = violate_rows(tmp_path, "    if failed:\n        return []\n")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "violated run: exit 1" in r.stdout
+    assert (tmp_path / "rows.py").read_text() == ROWS
+
+
+def test_deletion_of_code_the_test_never_reaches_is_rejected(tmp_path):
+    # Prevents: accepting a deletion from code the test never runs, which no test failure can
+    # be attributed to.
+    r = violate_rows(tmp_path, "    n = 0\n")
+    assert r.returncode == 1
+    assert "lines the mutation deletes from rows.py never executed" in r.stderr
