@@ -1,0 +1,17 @@
+{
+  "description": "workflow plugin hooks - PreToolUse merge guard: a PR merge that ship's gate refuses is denied.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/ship/merge_guard.py\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
