@@ -27,7 +27,9 @@ dropped the rows the violation needs is rejected and the next larger fixture is 
 The test is run twice. In the correct run it must pass. In the violated run it must fail as a
 test failure (pytest exit 1), not as a crash. In both runs the producer must execute, so the
 violated input comes from the producing code rather than from a frame built by hand. A
-mutation's lines must execute in the violated run; a perturbation must be called in it, from
+mutation's new lines must execute in the violated run; a mutation that only deletes code leaves
+no line there, so the lines it deletes must execute in the correct run. A perturbation must be
+called in the violated run, from
 `ml4t.diagnostic.evaluation.violations`. The test reads $VERIFICATION_VARIANT ("correct" or
 "violated") when its variant is a perturbation; a mutation is applied to the file and needs no
 cooperation from the test.
@@ -140,13 +142,16 @@ def _restore(saved):
             fh.write(data)
 
 
+def _deletes(new):
+    return not new.strip()
+
+
 def _mutated_lines(text, old, new):
-    """1-based lines the mutation occupies in the mutated text; for a deletion, the line before."""
-    start = text.index(old)
-    first = text.count("\n", 0, start) + 1
-    if not new.strip():
-        return [max(first - 1, 1)]
-    return list(range(first, first + new.count("\n") + (0 if new.endswith("\n") else 1)))
+    """1-based lines to watch: for a deletion, the lines it deletes, in the original text; else
+    the lines of its new code, in the mutated text. Both start where `old` starts."""
+    first = text.count("\n", 0, text.index(old)) + 1
+    code = old if _deletes(new) else new
+    return list(range(first, first + code.count("\n") + (0 if code.endswith("\n") else 1)))
 
 
 def _run(decl, variant, watch_lines):
@@ -221,28 +226,35 @@ def _judge(decl):
     variant = decl["variant"]
     report = []
 
-    correct, functions, _ = _run(decl, "correct", [])
+    m = variant.get("mutation")
+    deletes, watch = False, []
+    if m:
+        path = _abs(decl, m["file"])
+        with open(path, encoding="utf-8") as fh:
+            original = fh.read()
+        deletes = _deletes(m["new"])
+        watch = [(path, n) for n in _mutated_lines(original, m["old"], m["new"])]
+
+    correct, functions, reached = _run(decl, "correct", watch if deletes else [])
     report.append(f"correct run: exit {correct.returncode}")
     if correct.returncode != 0:
         problems.append(f"the test fails on correct code (exit {correct.returncode})")
     if not _producer_ran(functions, producer):
         problems.append(f"correct run: producer {decl['producer']} never executed")
 
-    if "mutation" in variant:
-        m = variant["mutation"]
-        path = _abs(decl, m["file"])
-        with open(path, encoding="utf-8") as fh:
-            original = fh.read()
-        mutated = original.replace(m["old"], m["new"], 1)
-        watch = [(path, n) for n in _mutated_lines(original, m["old"], m["new"])]
+    if m:
         with open(path, "w", encoding="utf-8") as fh:
-            fh.write(mutated)
+            fh.write(original.replace(m["old"], m["new"], 1))
         try:
-            violated, functions, lines = _run(decl, "violated", watch)
+            violated, functions, lines = _run(decl, "violated", [] if deletes else watch)
         finally:
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(original)
-        if not lines:
+        if deletes and not reached:
+            problems.append(
+                f"correct run: the lines the mutation deletes from {m['file']} never executed"
+            )
+        elif not deletes and not lines:
             problems.append(f"violated run: the mutated lines of {m['file']} never executed")
     else:
         violated, functions, _ = _run(decl, "violated", [])
