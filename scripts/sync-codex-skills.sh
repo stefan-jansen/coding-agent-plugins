@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Project the marketplaces' plugin skills into Codex's skills namespace.
 #
-# Claude Code discovers skills through a plugin's `plugin.json`; Codex discovers
+# Claude Code discovers skills in a plugin's `skills/` directory; Codex discovers
 # them by scanning `~/.codex/skills/<name>/SKILL.md`. A SKILL.md is plain
 # markdown, so the same file serves both agents. Nothing bridges the two
 # namespaces automatically, so a skill added to a plugin stays invisible to
@@ -71,7 +71,7 @@ if [[ ! -d "$(dirname "$DEST")" ]]; then
   exit 0
 fi
 
-# ---- collect declared skills ------------------------------------------------
+# ---- collect skills ---------------------------------------------------------
 # One record per skill: name<TAB>source dir<TAB>declaring plugin, newline
 # separated. This was an associative array, which is bash 4+; macOS still ships
 # bash 3.2 as /bin/bash, so the script died there before linking anything.
@@ -102,35 +102,32 @@ for root in "${roots[@]}"; do
     echo "sync-codex-skills: ERROR root not found: $root" >&2
     exit 1
   fi
-  while IFS= read -r manifest; do
-    plugin_dir="$(cd "$(dirname "$(dirname "$manifest")")" && pwd)"
+  # Every <plugin>/skills/<name>/SKILL.md of a plugin (a directory with
+  # .claude-plugin/plugin.json). The manifests do not decide: Claude Code finds a
+  # plugin's skills/ directory without them, and a skill missing from one
+  # (backlog-review in workflow 1.9.0) used to stay out of Codex unnoticed.
+  while IFS= read -r skill_md; do
+    src="$(cd "$(dirname "$skill_md")" && pwd)"
+    plugin_dir="$(dirname "$(dirname "$src")")"
+    [[ -f "$plugin_dir/.claude-plugin/plugin.json" ]] || continue
     plugin="$(basename "$plugin_dir")"
-    while IFS= read -r rel; do
-      [[ -z "$rel" ]] && continue
-      src="$plugin_dir/${rel#./}"
-      name="$(basename "$src")"
-      if [[ ! -f "$src/SKILL.md" ]]; then
-        echo "sync-codex-skills: ERROR $plugin declares $rel but $src/SKILL.md is missing" >&2
-        fatal=1
-        continue
-      fi
-      existing="$(rec_src "$name")"
-      if [[ -n "$existing" && "$existing" != "$src" ]]; then
-        echo "sync-codex-skills: ERROR skill name '$name' claimed by both $(rec_owner "$name") and $plugin" >&2
-        echo "  Codex's namespace is flat, so the names must be unique across marketplaces." >&2
-        fatal=1
-        continue
-      fi
-      is_excluded "$name" && continue
-      [[ -n "$existing" ]] || RECORDS="${RECORDS}${name}"$'\t'"${src}"$'\t'"${plugin}"$'\n'
-    done < <(jq -r '.skills[]? // empty' "$manifest")
-  done < <(find "$root" -mindepth 3 -maxdepth 3 -path '*/.claude-plugin/plugin.json' -print)
+    name="$(basename "$src")"
+    existing="$(rec_src "$name")"
+    if [[ -n "$existing" && "$existing" != "$src" ]]; then
+      echo "sync-codex-skills: ERROR skill name '$name' claimed by both $(rec_owner "$name") and $plugin" >&2
+      echo "  Codex's namespace is flat, so the names must be unique across marketplaces." >&2
+      fatal=1
+      continue
+    fi
+    is_excluded "$name" && continue
+    [[ -n "$existing" ]] || RECORDS="${RECORDS}${name}"$'\t'"${src}"$'\t'"${plugin}"$'\n'
+  done < <(find "$root" -mindepth 4 -maxdepth 4 -path '*/skills/*/SKILL.md' -print | LC_ALL=C sort)
 done
 
 [[ $fatal -ne 0 ]] && exit 1
 
 if [[ "$(rec_count)" -eq 0 ]]; then
-  echo "sync-codex-skills: no skills declared in ${roots[*]}" >&2
+  echo "sync-codex-skills: no skills found in ${roots[*]}" >&2
   exit 1
 fi
 
@@ -148,7 +145,7 @@ mkdir -p "$DEST"
 drift=0
 linked=0; repointed=0; removed=0; ok=0; skipped=0
 
-# ---- reconcile declared skills ---------------------------------------------
+# ---- reconcile skills ------------------------------------------------------
 for name in $(rec_names); do
   src="$(rec_src "$name")"
   link="$DEST/$name"
@@ -187,7 +184,7 @@ for name in $(rec_names); do
   fi
 
   if [[ $CHECK -eq 1 ]]; then
-    echo "DRIFT: $name is declared by $(rec_owner "$name") but missing from $DEST" >&2
+    echo "DRIFT: $name is a skill of $(rec_owner "$name") but missing from $DEST" >&2
     drift=1
   else
     ln -s "$src" "$link"
@@ -196,7 +193,7 @@ for name in $(rec_names); do
   fi
 done
 
-# ---- remove links to skills no longer declared ------------------------------
+# ---- remove links to skills that no longer exist -----------------------------
 # Only symlinks aimed inside the roots. A real directory or a link elsewhere is
 # someone else's, and a dangling link is only ours if it pointed into a root.
 while IFS= read -r link; do
@@ -219,7 +216,7 @@ while IFS= read -r link; do
   resolved="$(resolve_path "$link")"
   in_roots "$target" || in_roots "$resolved" || continue
   if [[ $CHECK -eq 1 ]]; then
-    echo "DRIFT: $name links into the marketplaces but no plugin declares it: $target" >&2
+    echo "DRIFT: $name links into the marketplaces but no plugin has that skill: $target" >&2
     drift=1
   else
     rm "$link"
@@ -238,4 +235,4 @@ if [[ $CHECK -eq 1 ]]; then
   exit 0
 fi
 
-echo "sync-codex-skills: $(rec_count) declared; $linked linked, $repointed repointed, $removed stale removed, $ok already correct, $skipped left alone."
+echo "sync-codex-skills: $(rec_count) skills; $linked linked, $repointed repointed, $removed stale removed, $ok already correct, $skipped left alone."

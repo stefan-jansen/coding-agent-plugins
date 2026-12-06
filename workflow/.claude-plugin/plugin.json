@@ -20,6 +20,7 @@
   ],
   "skills": [
     "./skills/align",
+    "./skills/backlog-review",
     "./skills/continue",
     "./skills/decompose",
     "./skills/delegate",

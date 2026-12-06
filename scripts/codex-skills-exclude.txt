@@ -14,6 +14,16 @@
 # Claude-only: the skill itself says Codex has no equivalent.
 delegate
 
+# Claude-only: the codex plugin's helpers for Claude driving Codex (user-invocable: false).
+codex-cli-runtime
+codex-result-handling
+gpt-5-4-prompting
+
+# Written around Claude's tools (subagents, Serena); Codex has its own /review.
+analyze
+docs
+review
+
 # Need private data or an MCP server that Codex does not have.
 cme-futures-data
 lightgbm-training

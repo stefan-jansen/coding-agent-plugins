@@ -79,10 +79,10 @@ Hooks are plugin-level: enabling a plugin anywhere activates its hooks in every 
 
 ## Using the skills from Codex
 
-A `SKILL.md` is plain markdown, so the same file works for Claude Code and for OpenAI Codex. The two discover skills differently: Claude Code reads a plugin's `plugin.json`, while Codex scans `~/.codex/skills/<name>/SKILL.md`. Nothing bridges the namespaces on its own, so a skill added to a plugin stays invisible to Codex until it is linked.
+A `SKILL.md` is plain markdown, so the same file works for Claude Code and for OpenAI Codex. The two discover skills differently: Claude Code reads a plugin's `skills/` directory, while Codex scans `~/.codex/skills/<name>/SKILL.md`. Nothing bridges the namespaces on its own, so a skill added to a plugin stays invisible to Codex until it is linked.
 
 ```bash
-scripts/sync-codex-skills.sh            # link every declared skill into ~/.codex/skills/
+scripts/sync-codex-skills.sh            # link every plugin skill not in scripts/codex-skills-exclude.txt into ~/.codex/skills/
 scripts/sync-codex-skills.sh --check    # report drift, nonzero exit if any
 ```
 
