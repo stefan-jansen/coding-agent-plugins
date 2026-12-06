@@ -242,18 +242,14 @@ echo "$OUT" | grep -qi "current task" \
 echo "$OUT" | grep -q "/memory-gc has not run" \
     && bad "no nudge without sidecar" || ok "no nudge without sidecar"
 
-# With sidecar + stale last_gc_run → nudge appended.
+# Transition 1.5.0 (#56) moved the /memory-gc nudge out of pre-compact into the SessionStart
+# hook (`memory-budget: /memory-gc has not run`), so a stale sidecar adds nothing here.
 mkdir -p "$TPROJ2/.workspace/memory"
 "$STAMP" --dir "$TPROJ2/.workspace/memory" --date 2026-01-01 >/dev/null
 OUT="$(cd "$TPROJ2" && "$PRECOMPACT")"
-echo "$OUT" | grep -q "memory relevance review is overdue" \
-    && ok "stale sidecar appends nudge" || bad "stale sidecar appends nudge (got: $OUT)"
-
-# Fresh sidecar → no nudge.
-"$STAMP" --dir "$TPROJ2/.workspace/memory" >/dev/null
-OUT="$(cd "$TPROJ2" && "$PRECOMPACT")"
-echo "$OUT" | grep -q "memory relevance review is overdue" \
-    && bad "fresh sidecar suppresses nudge" || ok "fresh sidecar suppresses nudge"
+echo "$OUT" | grep -qi "memory-gc\|memory relevance review" \
+    && bad "stale sidecar adds no nudge to pre-compact (got: $OUT)" \
+    || ok "stale sidecar adds no nudge to pre-compact"
 
 # --------------------------------------------------------------------------
 # $CLAUDE_MEMORY_DIR: a project whose memory is not under `.workspace/`.
