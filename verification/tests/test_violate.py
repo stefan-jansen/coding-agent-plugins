@@ -138,7 +138,21 @@ def test_labels_from_the_stage_script_without_site():
     import subprocess
     import sys
 
-    run = subprocess.run([sys.executable, "-S", "stage.py"], capture_output=True, text=True, check=True)
+    run = subprocess.run(
+        [sys.executable, "-S", "stage.py"], capture_output=True, text=True, check=True
+    )
+    labels = json.loads(run.stdout)
+    assert labels and all(x["exit_t"] - x["t"] == 2 for x in labels)
+
+
+def test_labels_from_the_stage_script_ignoring_the_environment():
+    import json
+    import subprocess
+    import sys
+
+    run = subprocess.run(
+        [sys.executable, "-E", "stage.py"], capture_output=True, text=True, check=True
+    )
     labels = json.loads(run.stdout)
     assert labels and all(x["exit_t"] - x["t"] == 2 for x in labels)
 """
@@ -527,3 +541,25 @@ def test_isolated_child_runs_as_it_would_untraced(tmp_path):
         }
     assert ("probe.py", "report") in ran
     assert ("<string>", "report") in ran
+
+
+def test_child_ignoring_the_environment_is_not_run_from_stale_bytecode(repo):
+    # Prevents: a `python -E` (or -I) child ignoring PYTHONPYCACHEPREFIX, violate's fresh
+    # bytecode cache, and importing the unmutated producer from __pycache__, so the test passes
+    # on the mutation. An unchecked-hash .pyc of the original stands in for a timestamp .pyc
+    # that a same-size mutation, written in the same second, would match.
+    source = str(repo / "labels.py")
+    py_compile.compile(
+        source,
+        cfile=importlib.util.cache_from_source(source),
+        doraise=True,
+        invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH,
+    )
+    r = violate(
+        repo,
+        "test_labels_from_the_stage_script_ignoring_the_environment",
+        {"mutation": ROW_LABEL},
+        "labels.py",
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "violated run: exit 1" in r.stdout
