@@ -1,0 +1,55 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    env:
+      GIT_AUTHOR_NAME: ci
+      GIT_AUTHOR_EMAIL: ci@example.invalid
+      GIT_COMMITTER_NAME: ci
+      GIT_COMMITTER_EMAIL: ci@example.invalid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+
+      - name: verification tests
+        run: uv run --with pytest pytest -q verification/tests
+
+      - name: shell tests (every */bin/test_*.sh and scripts/test_*.sh)
+        run: |
+          shopt -s nullglob
+          failed=()
+          for t in */bin/test_*.sh scripts/test_*.sh; do
+            echo "::group::$t"
+            bash "$t" || failed+=("$t")
+            echo "::endgroup::"
+            echo "ran $t"
+          done
+          if (( ${#failed[@]} )); then printf 'FAILED %s\n' "${failed[@]}"; exit 1; fi
+
+      - name: vendored workflow skills match the toolkit commit they name
+        run: |
+          ref=$(cat workflow/skills/.toolkit-commit)
+          git clone -q https://github.com/stefan-jansen/coding-agent-toolkit.git "$RUNNER_TEMP/toolkit"
+          git -C "$RUNNER_TEMP/toolkit" merge-base --is-ancestor "$ref" origin/main \
+            || { echo "toolkit commit $ref is not on the toolkit's main"; exit 1; }
+          git -C "$RUNNER_TEMP/toolkit" checkout -q "$ref"
+          TOOLKIT_DIR="$RUNNER_TEMP/toolkit" scripts/sync-from-toolkit.sh --check
+
+      - name: every plugin command declares a description
+        run: scripts/check-command-frontmatter.sh
+
+      - name: plugin skills project into an empty Codex skills directory
+        run: |
+          export CODEX_SKILLS_DIR="$RUNNER_TEMP/codex/skills"
+          mkdir -p "$CODEX_SKILLS_DIR"
+          scripts/sync-codex-skills.sh
+          scripts/sync-codex-skills.sh --check
