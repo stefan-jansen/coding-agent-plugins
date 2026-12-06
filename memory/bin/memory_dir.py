@@ -41,3 +41,21 @@ def resolve(project_root: Path | str, env: dict | None = None) -> Path:
     if not candidate.is_absolute():
         candidate = root / candidate
     return candidate
+
+
+def project_root(cwd: Path | str, env: dict | None = None) -> Path:
+    """Return the project root for a hook whose payload reports `cwd`.
+
+    Claude Code reports the shell's current directory as `cwd`, which is a
+    subdirectory after a `cd`, while `$CLAUDE_PROJECT_DIR` stays the root. A cwd
+    inside `$CLAUDE_PROJECT_DIR` therefore belongs to it; a cwd elsewhere (another
+    repository the session works in) is its own root.
+    """
+    here = Path(cwd).resolve()
+    environ = os.environ if env is None else env
+    raw = (environ.get("CLAUDE_PROJECT_DIR") or "").strip()
+    if raw:
+        root = Path(raw).resolve()
+        if here == root or root in here.parents:
+            return root
+    return here
