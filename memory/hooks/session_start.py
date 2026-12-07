@@ -148,26 +148,51 @@ def _summarize_dry_run(memory_dir: Path, today: _dt.date) -> list[str]:
     return lines
 
 
+INDEX_NAME = "MEMORY_INDEX.md"
+
+
+def _index_frontmatter(memory_dir: Path) -> dict:
+    """MEMORY_INDEX.md's frontmatter as a flat dict of stripped strings."""
+    try:
+        lines = (memory_dir / INDEX_NAME).read_text(
+            encoding="utf-8", errors="replace"
+        ).splitlines()
+    except OSError:
+        return {}
+    if not lines or lines[0].strip() != "---":
+        return {}
+    front: dict = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        key, sep, value = line.partition(":")
+        if sep:
+            front[key.strip()] = value.strip()
+    return front
+
+
 def _cap(memory_dir: Path, sidecar: dict) -> int | None:
     """`auto_loaded_cap` from the sidecar, else MEMORY_INDEX.md frontmatter."""
     cap = sidecar.get("auto_loaded_cap")
     if isinstance(cap, int) and cap > 0:
         return cap
-    try:
-        lines = (memory_dir / "MEMORY_INDEX.md").read_text(
-            encoding="utf-8", errors="replace"
-        ).splitlines()
-    except OSError:
-        return None
-    if not lines or lines[0].strip() != "---":
-        return None
-    for line in lines[1:]:
-        if line.strip() == "---":
-            break
-        key, _, value = line.partition(":")
-        if key.strip() == "auto_loaded_cap" and value.strip().isdigit():
-            return int(value.strip())
-    return None
+    value = _index_frontmatter(memory_dir).get("auto_loaded_cap", "")
+    return int(value) if value.isdigit() else None
+
+
+def _autoloaded_name(memory_dir: Path) -> str:
+    """Which memory file this project auto-loads as its index.
+
+    `MEMORY_INDEX.md` by default; a project that maintains a richer index by
+    hand names it with `auto_loaded: <path>` in the index frontmatter. Same
+    resolution as `bin/verify_index.sh:autoloaded_name`, so the hook does not
+    advise switching away from an include that file already blesses - on
+    ml4t/agents the swap it used to advise cost 3,035 tokens a session.
+    """
+    declared = _index_frontmatter(memory_dir).get("auto_loaded", "")
+    if not declared:
+        return INDEX_NAME
+    return os.path.normpath(declared).replace(os.sep, "/")
 
 
 AUTO_MEMORY_NOTICE_TOKENS = 2000
@@ -201,17 +226,19 @@ def _budget_lines(project_root: Path, memory_dir: Path, sidecar: dict) -> list[s
 
     lines: list[str] = []
 
+    index_name = _autoloaded_name(memory_dir)
     direct = sorted(
         os.path.basename(p)
         for p in loaded
-        if Path(p).parent == memory_dir and os.path.basename(p) != "MEMORY_INDEX.md"
+        if Path(p).parent == memory_dir and os.path.basename(p) != index_name
     )
     if direct:
         lines.append(
             "memory-budget: "
             + ", ".join(direct)
             + " @-included directly by AGENTS.md/CLAUDE.md; @-include only "
-            "MEMORY_INDEX.md and read the rest on demand "
+            + index_name
+            + " and read the rest on demand "
             "(bin/verify_index.sh explains)."
         )
 

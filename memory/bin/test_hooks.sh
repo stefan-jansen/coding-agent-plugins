@@ -193,6 +193,53 @@ echo "$OUT3" | grep -q "@-included directly" \
     && ok "still reports the direct include" || bad "still reports the direct include"
 
 # --------------------------------------------------------------------------
+# `auto_loaded:` in the index frontmatter names which memory file this project
+# auto-loads. bin/verify_index.sh has honoured it since the key existed; the
+# hook did not, so it advised ml4t/agents to @-include its 7,784-token
+# generated registry in place of its 4,749-token curated map - 3,035 tokens a
+# session more, and the project was already at 97% of cap. The advice has to
+# stay for a project that really does include an unblessed file, which is what
+# the second half of this block pins.
+mkdeclared() {
+    local name="$1" declared="$2"; shift 2
+    local root="$WORK/$name" mem="$WORK/$name/.workspace/memory"
+    mkdir -p "$mem"
+    printf '# the curated map\n' > "$mem/MEMORY.md"
+    printf '# a topic file\n' > "$mem/project_state.md"
+    printf -- '---\nauto_loaded_cap: 1000\nauto_loaded: %s\n---\n\n# Memory Index\n' \
+        "$declared" > "$mem/MEMORY_INDEX.md"
+    printf '%s\n' "$@" > "$root/AGENTS.md"
+    printf '{"last_gc_run": "%s", "files": {}}\n' "$TODAY" > "$mem/.index_state.json"
+    echo "$root"
+}
+
+echo "== session_start: an @-include the index declares is not advised against =="
+DC1="$(mkdeclared declared-ok MEMORY.md '# p' '@.workspace/memory/MEMORY.md')"
+check "declared auto_loaded include is silent" "" "$(ss "$DC1")"
+
+echo "== session_start: an undeclared include is still named, against the declared index =="
+DC2="$(mkdeclared declared-other MEMORY.md '# p' '@.workspace/memory/project_state.md')"
+OUT_DC2="$(ss "$DC2")"
+echo "$OUT_DC2" | grep -q "project_state.md @-included directly" \
+    && ok "undeclared include is still reported" \
+    || bad "undeclared include is still reported (got: $OUT_DC2)"
+echo "$OUT_DC2" | grep -q "@-include only MEMORY.md and read the rest" \
+    && ok "advice points at the declared index" \
+    || bad "advice points at the declared index (got: $OUT_DC2)"
+echo "$OUT_DC2" | grep -q "MEMORY_INDEX.md and read the rest" \
+    && bad "advice must not name MEMORY_INDEX.md when auto_loaded overrides it" \
+    || ok "advice does not fall back to MEMORY_INDEX.md"
+
+echo "== session_start: with no auto_loaded key, MEMORY.md is just another include =="
+DC3="$(mkdeclared declared-absent '' '# p' '@.workspace/memory/MEMORY.md')"
+printf -- '---\nauto_loaded_cap: 1000\n---\n\n# Memory Index\n' \
+    > "$DC3/.workspace/memory/MEMORY_INDEX.md"
+OUT_DC3="$(ss "$DC3")"
+echo "$OUT_DC3" | grep -q "MEMORY.md @-included directly" \
+    && ok "no declaration means the default index applies" \
+    || bad "no declaration means the default index applies (got: $OUT_DC3)"
+
+# --------------------------------------------------------------------------
 echo "== session_start: timing under 100ms on a Factory-shaped fixture =="
 # Build a fixture with 8 memory files matching factory's current shape.
 TPROJ="$WORK/tproj"

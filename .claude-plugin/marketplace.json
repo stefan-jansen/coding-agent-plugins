@@ -45,7 +45,7 @@
       "name": "memory",
       "source": "./memory",
       "description": "Active memory management and maintenance for Claude Code framework",
-      "version": "2.3.3",
+      "version": "2.3.4",
       "keywords": [
         "memory",
         "knowledge",
