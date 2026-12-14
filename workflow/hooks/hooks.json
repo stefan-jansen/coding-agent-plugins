@@ -1,5 +1,5 @@
 {
-  "description": "workflow plugin hooks - PreToolUse merge guard: a PR merge that ship's gate refuses is denied.",
+  "description": "workflow plugin hooks - PreToolUse merge guard: a PR merge that ship's gate refuses is denied. Stop claim guard: a session holding a claimed PR with no Blocked: line keeps working.",
   "hooks": {
     "PreToolUse": [
       {
@@ -9,6 +9,17 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/ship/merge_guard.py\"",
             "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/next-issue/claim_stop_guard.py\"",
+            "timeout": 30
           }
         ]
       }
