@@ -22,9 +22,9 @@ once                    issues, Project with evidence    milestone when done
 |---|---|---|
 | `/align` | skill | Surveys the repo and prior work read-only, decides whether an interview is needed and which structure fits (one issue, a milestone, or a Project), then writes `spec.md`. Give it a brief (`/align @brief.md`) and it only asks what the brief left open. |
 | `/decompose` | skill | Decomposes `spec.md` into `plan.md`: numbered issues, each separately verifiable, every acceptance criterion covered. Asks you nothing - the spec is the contract. Validates the file with `check_plan.py`. Not named `plan`: on Claude Code `/plan` is the built-in plan-mode prefix and cannot be claimed by a skill. |
-| `/plan-issues` | skill | Creates the milestone with its due date, a parent issue and one sub-issue per plan entry, or a single issue for a one-issue plan. Dry-run unless you pass `--apply`. |
+| `/plan-issues` | skill | Creates the milestone with its due date and the spec's objective, one issue per plan entry with blocked-by links, and the Project items, or a single issue for a one-issue plan. Dry-run unless you pass `--apply`. |
 | `/next-issue` | skill | Claims the first ready issue by pushing branch `issue-<N>` with a draft PR, so two sessions never take the same issue, then implements it with tests and a PR body holding Reuse, Performance and Tests sections. |
-| `/ship` | skill | Merges each ready issue PR whose gate passes (the three sections and every test its issue names), then closes the milestone and its parent once no sub-issue is open. In a public repo it asks once for all ready PRs. |
+| `/ship` | skill | Merges each ready issue PR whose gate passes (the three sections and every test its issue names), then closes the milestone once none of its issues is open. In a public repo it asks once for all ready PRs. |
 
 After you approve the spec, each step runs the next one itself; `next-issue`
 and `ship` alternate until the milestone closes. Every step stops to ask only
