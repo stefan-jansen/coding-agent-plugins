@@ -142,9 +142,12 @@ if [ ! -f "$WS/memory/MEMORY_INDEX.md" ]; then
     bash "$SEEDER" >/dev/null && echo "created: $WS/memory/MEMORY_INDEX.md (memory plugin seeder)"
     # The seeder leaves the per-project cap unset and verify_index.sh warns
     # about it. Set it here so a fresh project starts without a warning.
-    grep -q '^auto_loaded_cap:' "$WS/memory/MEMORY_INDEX.md" || \
-      sed -i.bak '0,/^---$/!{0,/^---$/s/^---$/auto_loaded_cap: 3500\n---/}' \
-        "$WS/memory/MEMORY_INDEX.md" && rm -f "$WS/memory/MEMORY_INDEX.md.bak"
+    # awk, not GNU sed's 0,/re/ address: macOS ships BSD sed, which rejects it.
+    if ! grep -q '^auto_loaded_cap:' "$WS/memory/MEMORY_INDEX.md"; then
+      awk '/^---$/ && ++n == 2 { print "auto_loaded_cap: 3500" } { print }' \
+        "$WS/memory/MEMORY_INDEX.md" > "$WS/memory/MEMORY_INDEX.md.tmp"
+      mv "$WS/memory/MEMORY_INDEX.md.tmp" "$WS/memory/MEMORY_INDEX.md"
+    fi
   else
     # Fallback: the memory plugin is not on this machine. Write a valid index
     # by hand; token counts are a chars/4 estimate and `/memory-gc` corrects
