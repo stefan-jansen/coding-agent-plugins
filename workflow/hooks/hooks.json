@@ -1,5 +1,5 @@
 {
-  "description": "workflow plugin hooks - PreToolUse merge guard: a PR merge that ship's gate refuses is denied. Stop claim guard: a session holding a claimed PR with no Blocked: line keeps working.",
+  "description": "workflow plugin hooks - PreToolUse merge guard: a PR merge that ship's gate refuses is denied. Stop claim guard: a session holding a claimed issue or PR with no Blocked: line keeps working.",
   "hooks": {
     "PreToolUse": [
       {
