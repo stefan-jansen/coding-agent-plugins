@@ -1,6 +1,6 @@
 {
   "name": "workflow",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "description": "The align -> ship workflow: spec, issues, implementation, delivery, and session handoffs",
   "author": {
     "name": "Claude Code Framework"
@@ -9,14 +9,11 @@
     "workflow",
     "work",
     "plan",
-    "next",
     "ship",
     "skills"
   ],
   "commands": [
-    "./commands/next.md",
-    "./commands/spike.md",
-    "./commands/work.md"
+    "./commands/spike.md"
   ],
   "skills": [
     "./skills/align",

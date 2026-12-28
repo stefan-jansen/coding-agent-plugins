@@ -10,7 +10,7 @@
       "name": "system",
       "source": "./system",
       "description": "System configuration and health management",
-      "version": "1.5.2",
+      "version": "1.5.3",
       "keywords": [
         "utilities",
         "system",
@@ -22,7 +22,7 @@
       "name": "workflow",
       "source": "./workflow",
       "description": "Structured development workflow - explore, plan, implement, deliver",
-      "version": "1.18.0",
+      "version": "1.19.0",
       "keywords": [
         "workflow",
         "tasks",
@@ -45,7 +45,7 @@
       "name": "memory",
       "source": "./memory",
       "description": "Active memory management and maintenance for Claude Code framework",
-      "version": "2.3.4",
+      "version": "2.3.5",
       "keywords": [
         "memory",
         "knowledge",
@@ -69,7 +69,7 @@
       "name": "setup",
       "source": "./setup",
       "description": "Project initialization and Claude Code configuration",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "keywords": [
         "setup",
         "initialization",

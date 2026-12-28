@@ -21,10 +21,9 @@ Comprehensive view of work state, git status, and system health.
 
 ### 📋 WORK STATUS
 ```
-🟢 Active: [work-unit-id]
-   Phase: exploring|planning|implementing
-   Task: TASK-003
-   Total units: 5
+🟢 Newest: [work-unit]
+   Stage: request|spec|plan|result
+   Issues: 3 of 5 closed
 ```
 
 ### 🔀 GIT STATUS
@@ -48,14 +47,15 @@ Comprehensive view of work state, git status, and system health.
 
 ### 🎯 NEXT STEPS
 ```
-➡️ Continue with: /next
+➡️ Continue with: /next-issue
 ➡️ Commit changes: /git commit
 ```
 
 ## Checks Performed
 
-- Active work unit in `.workspace/work/ACTIVE_WORK`
-- Work unit state from `state.json`
+- Most recently changed folder in `.workspace/work/`
+- Its stage from the files it holds: `prompts/`, `spec.md`, `plan.md`, `result.md`
+- Open and closed issues of the milestone that `plan.md` names, with `gh`
 - Git branch and changes
 - Framework directory structure
 - Memory file count and size
