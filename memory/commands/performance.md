@@ -118,7 +118,6 @@ Without ccusage, the command provides guidance on:
 
 Performance metrics integrate with:
 - Session management in `/status`
-- Work unit tracking in `/work`
 - Project analysis in `/analyze`
 
 ---

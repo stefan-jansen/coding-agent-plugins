@@ -82,5 +82,5 @@ project `settings.json` exists — so enable `setup@local` in your *global*
 ## Related Plugins
 
 - **system** — health monitoring (`/system:audit`, `/system:status`, `/system:cleanup`)
-- **workflow** — development workflow (`/align`, `/plan`, `/next`, `/ship`)
+- **workflow** — development workflow (`/align`, `/decompose`, `/plan-issues`, `/next-issue`, `/ship`)
 - **memory** — knowledge management (`/index`, `/handoff`)

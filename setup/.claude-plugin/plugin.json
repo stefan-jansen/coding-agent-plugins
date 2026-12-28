@@ -1,6 +1,6 @@
 {
   "name": "setup",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Project initialization and Claude Code configuration",
   "author": {
     "name": "Claude Code Framework"

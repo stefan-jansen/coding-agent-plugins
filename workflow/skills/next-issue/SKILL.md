@@ -113,16 +113,14 @@ tells you**. The skill's job is to set the boundaries.
       an older plan may still lack fields in the others. When its issues have `Closes:`
       lines, also run `verification premises check`, `verification claims list` and
       `verification closure check` on the plan.
-   3. Run `materialize.py --apply` from the plan-issues skill directly. The skill itself
-      would start another next-issue. It creates only the new issue and its links. After a
-      one-issue plan, link the two yourself, or the rest can be picked up too early:
+   3. Add the split to `## Changes` at the end of the plan. Then run `update_issues.py
+      --overwrite <N> --apply` from the plan-issues skill, with this issue's number, since you
+      hold its claim. It creates the new issue with its links and reduces the text of this one.
+      After a one-issue plan, run `materialize.py --apply` on the plan of the rest and link the
+      two yourself, or the rest can be picked up too early:
       `gh api repos/<owner>/<repo>/issues/<new>/dependencies/blocked_by -F issue_id=<id>`,
       with the `id` field of this issue, not its number.
-   4. Once the new issue exists, reduce this issue's body on GitHub to match the plan (REST
-      `PATCH`), since nothing later edits the text of an existing issue. Keep its Plan
-      reference footer and `<!-- plan-issues` markers, by which later runs recognise it.
-      In the text above the footer, name other issues by their GitHub numbers.
-   5. Finish this issue on the claim you hold. Name the split in your report.
+   4. Finish this issue on the claim you hold. Name the split in your report.
 3. **Honor fail-loud-means-fail-atomic.** If your implementation has an error
    path that raises, no prior step in the same logical operation should be
    half-applied. Prefer a validation pre-pass before any state mutation.
@@ -172,6 +170,16 @@ tells you**. The skill's job is to set the boundaries.
 6. **Commit as you go, push at every checkpoint.** The branch is this issue's
    alone, so intermediate commits are fine; the PR is squash-merged into one
    commit whose message follows the format below.
+
+## What the issue leaves in the work unit
+
+The unit is the folder of the plan named in the Plan reference footer. Read `spec.md` and the
+stored messages in `prompts/` there when the issue leaves a question open. Put what a later agent
+needs and the pull request does not hold into `issues/<N>-<slug>/`, with the GitHub number and the
+issue's key: measurements, intermediate results, approaches tried and rejected with the reason. For
+an issue that delivers a finding and no code, write its `result.md` there: the answer first, the
+evidence, how to repeat it, what stays open. Commit the folder. Write nothing when there is nothing
+to keep. The file names in the unit are for this work; code for reuse belongs in the repository.
 
 ## Commit message format
 
@@ -327,7 +335,9 @@ With `--issue <N>`, or when the session's first message carries
 `Purpose: implement <owner>/<repo>#<N>`, the session is for the named issue only.
 It ends once the issue's PR is merged, or is ready where the merge needs the user's
 confirmation. Claim no other issue, also when one is ready: whoever started the
-session starts the next one. A follow-up you find goes under `Left open`.
+session starts the next one. A follow-up you find goes under `Left open`. So does a result that
+changes another issue of the plan, with its key and the evidence; whoever runs the milestone
+changes the plan.
 
 End the last reply with this record, one line each, in this order. It stays in
 the reply; do not copy it to GitHub. Leave out duration, model and tokens, which

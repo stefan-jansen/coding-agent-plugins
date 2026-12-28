@@ -153,7 +153,7 @@ gh api -X DELETE "repos/<owner>/<repo>/git/refs/heads/<branch>"
 ## After each merge
 
 1. **The issue closed.** For an issue in another repository, use that repository here
-   and in step 4. GitHub closes it a few seconds after the merge:
+   and in step 5. GitHub closes it a few seconds after the merge:
    `gh api "repos/<owner>/<repo>/issues/<N>" --jq .state` until `closed` (up to
    30 s). Still open → close it with
    `gh issue close <N> --repo <owner>/<repo> --reason completed --comment "Shipped in <MERGE_SHA>"`
@@ -177,7 +177,12 @@ gh api -X DELETE "repos/<owner>/<repo>/git/refs/heads/<branch>"
 
 3. **Local checkout.** If the user is on the merged PR head branch,
    `git switch <default> && git pull --ff-only && git branch -D <PR-head>`.
-4. **Close the milestone when it is done.** GitHub never closes a milestone by
+4. **Compare the result with the open issues.** When it changes what a later issue should
+   do, or whether it is needed, follow "When the plan changes" in the `plan-issues` skill: record the
+   reason under `## Changes`, edit the plan, run `update_issues.py`. Ask the user only when
+   the objective, a criterion, the scope or the cost changes. A session for one issue
+   reports it instead.
+5. **Close the milestone when it is done.** GitHub never closes a milestone by
    itself:
 
    ```bash
@@ -189,6 +194,13 @@ gh api -X DELETE "repos/<owner>/<repo>/git/refs/heads/<branch>"
    made also holds a parent issue (`<!-- plan-issues:parent -->`); when only
    that parent is left open, it closes the parent as completed, then the
    milestone.
+
+   **Write the result when the milestone closes.** In the work unit (the folder of the
+   plan), write `result.md` on about one page: whether the objective is true now; each
+   criterion with its evidence (test, file or PR) and met, partly or not met; where the
+   result differs from the approved plan and why; each request of the spec that was not
+   done; what is left open and what nobody checked. Commit it. A milestone that closes
+   with a criterion unmet says so in the first sentence.
 
 When the milestone closed, print the backlog state for the whole repo. Both
 commands only read; a hygiene violation or a reconciliation finding (R2-R11,
@@ -250,7 +262,7 @@ mkdir -p ".workspace/transitions/$(date +%Y-%m-%d)"
 - repo: <owner>/<repo>
 - merged: #<PR> (closes #<n>) as <merge-sha7>, ...
 - skipped: #<PR> <reason>, ...
-- milestone: closed (with legacy parent #<p>) | open (<open issues>)
+- milestone: closed (with legacy parent #<p>), result in <path> | open (<open issues>)
 ```
 
 Then report: the merges, anything skipped and why, and whether the milestone

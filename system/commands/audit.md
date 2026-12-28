@@ -82,16 +82,10 @@ Validates Claude Code framework setup, tool installation, and infrastructure com
 ## Phase 4: Work Unit System Audit
 
 ### Work Unit Health Check
-1. Verify work unit directory structure is correct
-2. Check state.json files have valid syntax
-3. Validate work unit metadata is consistent
-4. Ensure proper archival of completed work
-
-### State Management Validation
-1. Check JSON schema compliance for state files
-2. Verify task state transitions are logical
-3. Validate work unit tracking is accurate
-4. Ensure proper cleanup of temporary files
+1. Each folder in `.workspace/work/` holds the request (`prompts/` or `spec.md`)
+2. Each `plan.md` passes `check_plan.py` of the workflow plugin
+3. A unit whose milestone is closed has a `result.md`
+4. No unit holds client text in a public repository
 
 ## Phase 5: Performance and Maintenance
 

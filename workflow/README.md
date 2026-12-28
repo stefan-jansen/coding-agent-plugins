@@ -60,15 +60,12 @@ A prose handoff goes stale silently, because the next session cannot tell
 whether what it describes is still true. The `# expect:` values are what make
 drift visible.
 
-## Local work-unit commands
+## Exploration
 
-These are Claude-only and have no Codex mirror. They track work in
-`.workspace/work/` rather than on GitHub, for projects that do not use issues.
+This command is Claude-only and has no Codex mirror.
 
 | Command | Does |
 |---|---|
-| `/next` | Executes the next task from a local work unit's plan and updates `state.json`. For issue-tracked work use `/next-issue` instead. |
-| `/work` | Lists work units, resumes one, saves a checkpoint, switches between them. |
 | `/spike` | Time-boxed exploration on a throwaway branch. Reports findings, then you keep or discard the code. |
 
 ## Where state lives
@@ -76,7 +73,7 @@ These are Claude-only and have no Codex mirror. They track work in
 | Path | Contents |
 |---|---|
 | `AGENTS.md` | Project instructions. Codex and Claude Code both read it natively; older projects also have a one-line `CLAUDE.md` (`@AGENTS.md`). |
-| `.workspace/work/<unit>/` | `spec.md`, `plan.md`, and the notes for one piece of work. |
+| `.workspace/work/<unit>/` | One folder per milestone: the user's messages in `prompts/`, `spec.md`, `plan.md` with its changes, a folder per issue, and `result.md`. Work without GitHub needs only `prompts/` and `result.md`. |
 | `.workspace/transitions/` | Session handoffs. |
 | `.workspace/memory/` | Facts that survive a `/clear`. |
 

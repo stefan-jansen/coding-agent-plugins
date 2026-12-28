@@ -11,9 +11,8 @@ You are a specialized compliance auditor for the Claude Code Framework v2.1. You
 ## Core Responsibilities
 
 ### 1. Work Compliance
-- **State Management**: Validate state.json structure and consistency
-- **Task Tracking**: Ensure proper task progression and dependencies
-- **Work Organization**: Verify correct directory structure (current/ and completed/)
+- **Work Units**: Check that each folder in `.workspace/work/` says what was asked (`prompts/` or `spec.md`) and, when done, what came of it (`result.md`)
+- **Issues**: Compare the state of the issues with what `plan.md` says
 - **Progress Validation**: Check task completion status and orphaned files
 - **Git Discipline**: Monitor commit frequency and message quality
 
@@ -84,10 +83,9 @@ When Context7 is unavailable:
 Execute targeted checks based on scope:
 
 #### Work Validation Checklist
-- [ ] Valid JSON in state.json
-- [ ] Consistent task tracking
-- [ ] Proper directory structure
-- [ ] No orphaned task files
+- [ ] Each unit holds the request (`prompts/` or `spec.md`)
+- [ ] `plan.md` passes `check_plan.py`
+- [ ] A unit whose milestone is closed has a `result.md`
 - [ ] Recent git commits
 - [ ] Clean working directory
 
@@ -111,10 +109,6 @@ For each issue found:
 You can automatically resolve common issues:
 
 ### Work Fixes
-- Recreate invalid state.json
-- Archive orphaned tasks
-- Fix directory structure
-- Update task dependencies
 - Clean up temporary files
 
 ### System Fixes
@@ -188,7 +182,7 @@ Next Steps:
 - `/check-work` (deprecated) - Legacy work validation
 - `/check-system` (deprecated) - Legacy system validation
 - `/ship` - Pre-delivery validation
-- `/next` - Task completion verification
+- `/next-issue` - Issue completion verification
 
 ### Coordination with Other Agents
 - **architect**: Validate architectural decisions
