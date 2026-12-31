@@ -5,10 +5,13 @@ A pipeline runner that starts each stage as `python stage.py` runs the producer 
 process; a trace of the test process alone reports such a producer as never executed.
 
 When $VERIFICATION_TRACE_DIR is set, each process writes <pid>.json there at exit:
-    {"functions": [[file, name], ...], "lines": [[file, line], ...]}
+    {"functions": [[file, name], ...], "lines": [[file, line], ...], "opened": [file, ...]}
 Functions are every Python function or module body that started. Lines are recorded only for
 the file:line pairs listed in $VERIFICATION_TRACE_LINES (comma-separated), which is where a
-code mutation was applied. A child started with its own env keeps the trace, because subprocess.Popen
+code mutation was applied. Opened lists which of the files in $VERIFICATION_TRACE_OPENS
+(separated by os.pathsep) the process opened, as the interpreter's `open` audit event reports
+it: through open(), io, pathlib or os.open, which covers the csv module and pandas. A reader
+that opens the file in native code, such as Polars or pyarrow, raises no such event. A child started with its own env keeps the trace, because subprocess.Popen
 adds the trace variables back. A Python child started with -S, -I or -E would not load this
 module, so subprocess.Popen starts it through _verification_bootstrap.py, which loads it and
 then runs the child's target unchanged. A child that ends with os._exit (a multiprocessing
@@ -25,6 +28,7 @@ import sys
 _functions = set()
 _lines = set()
 _watched = {}
+_opened = set()
 
 
 def _watch():
@@ -72,9 +76,37 @@ def _start_tracing():
     sys.settrace(call)
 
 
+def _watch_opens():
+    files = {
+        os.path.realpath(p)
+        for p in os.environ.get("VERIFICATION_TRACE_OPENS", "").split(os.pathsep)
+        if p
+    }
+    if not files:
+        return
+    names = {os.path.basename(p) for p in files}
+
+    def hook(event, args):
+        if event != "open" or isinstance(args[0], int):
+            return
+        try:
+            path = os.fsdecode(args[0])
+            if os.path.basename(path) in names:
+                path = os.path.realpath(os.path.join(os.getcwd(), path))
+                if path in files:
+                    _opened.add(path)
+        except Exception:  # an exception here would fail the open it observes
+            pass
+
+    sys.addaudithook(hook)
+
+
 def _dump(directory):
     with open(os.path.join(directory, f"{os.getpid()}.json"), "w", encoding="utf-8") as fh:
-        json.dump({"functions": sorted(_functions), "lines": sorted(_lines)}, fh)
+        json.dump(
+            {"functions": sorted(_functions), "lines": sorted(_lines), "opened": sorted(_opened)},
+            fh,
+        )
 
 
 def _propagate():
@@ -83,7 +115,7 @@ def _propagate():
     import subprocess
 
     here = os.path.dirname(os.path.realpath(__file__))
-    keys = ("VERIFICATION_TRACE_DIR", "VERIFICATION_TRACE_LINES")
+    keys = ("VERIFICATION_TRACE_DIR", "VERIFICATION_TRACE_LINES", "VERIFICATION_TRACE_OPENS")
 
     class Popen(subprocess.Popen):
         def __init__(self, args, *rest, env=None, **kwargs):
@@ -175,6 +207,7 @@ def _chain():
 _directory = os.environ.get("VERIFICATION_TRACE_DIR")
 if _directory and os.path.isdir(_directory):
     _watch()
+    _watch_opens()
     if hasattr(sys, "monitoring"):
         _start_monitoring()
     else:

@@ -8,9 +8,18 @@ A declaration (JSON) names the test and how its violation arises:
       "command": ["uv", "run", "pytest"],
       "producer": "src/bars.py",
       "variant": {"mutation": {"file": "src/bars.py", "old": "...", "new": "..."}}
-                 | {"perturbation": "drop_window"},
+                 | {"perturbation": "drop_window"}
+                 | {"data_edit": {"file": "tables/x.csv", "old": "...", "new": "..."}},
       "fixture": "<the data both runs read>"
     }
+
+A data edit is the violation of a file written by hand, such as a table of records transcribed
+from primary sources, which no code produces: the declaration names no producer. The edit is
+applied to the file's bytes for the violated run and the original bytes are written back
+afterwards, also when that run crashes. In place of the producer criterion, both runs must
+open the edited file, so a test that reads another copy, or none, is rejected. An open counts
+when it goes through Python's `open` audit event (open(), io, pathlib, os.open: the csv module
+and pandas); a reader that opens the file in native code, such as Polars, is not seen.
 
 Instead of `fixture`, a declaration may list `fixtures`, smallest first:
 
@@ -70,19 +79,24 @@ def _abs(decl, rel):
 def validate(decl):
     """Everything wrong with the declaration, found before anything runs or is edited."""
     problems = []
-    for field in ("test", "producer", "variant"):
+    variant = decl.get("variant")
+    edits_data = isinstance(variant, dict) and set(variant) == {"data_edit"}
+    for field in ("test", "variant") if edits_data else ("test", "producer", "variant"):
         if not decl.get(field):
             problems.append(f"declaration: {field} missing")
+    if edits_data and decl.get("producer"):
+        problems.append("declaration: a data_edit violates a file no code produces; drop producer")
     if bool(decl.get("fixture")) == bool(decl.get("fixtures")):
         problems.append("declaration: give exactly one of fixture or fixtures")
     if problems:
         return problems
     for fx in _fixtures(decl):
         problems += _fixture_problems(decl, fx)
-    if not os.path.isfile(_abs(decl, decl["producer"])):
+    if not edits_data and not os.path.isfile(_abs(decl, decl["producer"])):
         problems.append(f"producer {decl['producer']} does not exist under {decl['root']}")
-    variant = decl["variant"]
-    if set(variant) == {"mutation"}:
+    if edits_data:
+        problems += _data_edit_problems(decl, variant["data_edit"])
+    elif set(variant) == {"mutation"}:
         m = variant["mutation"]
         path = _abs(decl, m.get("file", ""))
         if not os.path.isfile(path):
@@ -95,7 +109,34 @@ def validate(decl):
                     f"mutation text occurs {count} times in {m['file']}; need exactly 1"
                 )
     elif set(variant) != {"perturbation"} or not variant["perturbation"]:
-        problems.append("variant: give exactly one of mutation or perturbation")
+        problems.append("variant: give exactly one of mutation, perturbation or data_edit")
+    return problems
+
+
+def _data_edit_problems(decl, edit):
+    """The edit's text must occur exactly once in the file each fixture puts in place."""
+    if not isinstance(edit, dict) or not edit.get("file") or not edit.get("old"):
+        return ["data_edit: needs file, old and new"]
+    if not isinstance(edit.get("new"), str):
+        return ["data_edit: needs file, old and new"]
+    target = _abs(decl, edit["file"])
+    if not os.path.isfile(target):
+        return [f"data_edit file {edit['file']!r} does not exist"]
+    problems = []
+    for fx in _fixtures(decl):
+        if not isinstance(fx.get("files"), dict):
+            continue
+        sources = [_abs(decl, s) for t, s in fx["files"].items() if _abs(decl, t) == target]
+        source = sources[0] if sources else target
+        if not os.path.isfile(source):
+            continue
+        with open(source, "rb") as fh:
+            count = fh.read().count(edit["old"].encode())
+        if count != 1:
+            where = f" (fixture {fx.get('name')})" if sources else ""
+            problems.append(
+                f"data_edit text occurs {count} times in {edit['file']}{where}; need exactly 1"
+            )
     return problems
 
 
@@ -154,15 +195,17 @@ def _mutated_lines(text, old, new):
     return list(range(first, first + code.count("\n") + (0 if code.endswith("\n") else 1)))
 
 
-def _run(decl, variant, watch_lines):
+def _run(decl, variant, watch_lines, watch_opens=()):
     """Run the test once. Every Python process it starts, the test process and any stage it
-    launches as a child, loads trace/sitecustomize.py and records what it executed."""
+    launches as a child, loads trace/sitecustomize.py and records what it executed and which
+    of `watch_opens` it opened."""
     trace_dir = tempfile.mkdtemp(prefix="verification-trace-")
     env = {
         **os.environ,
         "VERIFICATION_VARIANT": variant,
         "VERIFICATION_TRACE_DIR": trace_dir,
         "VERIFICATION_TRACE_LINES": ",".join(f"{p}:{n}" for p, n in watch_lines),
+        "VERIFICATION_TRACE_OPENS": os.pathsep.join(watch_opens),
         "PYTHONPATH": os.pathsep.join(filter(None, [TRACE_DIR, os.environ.get("PYTHONPATH")])),
         # Bytecode compiled afresh for every run: Python reuses a cached pyc whose recorded
         # mtime and size match the source, so a same-size mutation written in the same second
@@ -170,7 +213,7 @@ def _run(decl, variant, watch_lines):
         "PYTHONPYCACHEPREFIX": os.path.join(trace_dir, "pycache"),
     }
     cmd = [*decl["command"], "-p", "no:cacheprovider", decl["test"]]
-    functions, lines = set(), set()
+    functions, lines, opened = set(), set(), set()
     try:
         proc = subprocess.run(cmd, cwd=decl["root"], env=env, capture_output=True, text=True)
         for path in glob.glob(os.path.join(trace_dir, "*.json")):
@@ -181,9 +224,10 @@ def _run(decl, variant, watch_lines):
                 continue
             functions |= {tuple(f) for f in trace["functions"]}
             lines |= {tuple(x) for x in trace["lines"]}
+            opened |= set(trace.get("opened", ()))
     finally:
         shutil.rmtree(trace_dir, ignore_errors=True)
-    return proc, functions, lines
+    return proc, functions, lines, opened
 
 
 def run_once(decl, variant):
@@ -221,6 +265,8 @@ def violate(decl):
 
 def _judge(decl):
     """Both runs on whatever fixture is in place."""
+    if "data_edit" in decl["variant"]:
+        return _judge_data_edit(decl)
     problems = []
     producer = _abs(decl, decl["producer"])
     variant = decl["variant"]
@@ -235,7 +281,7 @@ def _judge(decl):
         deletes = _deletes(m["new"])
         watch = [(path, n) for n in _mutated_lines(original, m["old"], m["new"])]
 
-    correct, functions, reached = _run(decl, "correct", watch if deletes else [])
+    correct, functions, reached, _ = _run(decl, "correct", watch if deletes else [])
     report.append(f"correct run: exit {correct.returncode}")
     if correct.returncode != 0:
         problems.append(f"the test fails on correct code (exit {correct.returncode})")
@@ -246,7 +292,7 @@ def _judge(decl):
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(original.replace(m["old"], m["new"], 1))
         try:
-            violated, functions, lines = _run(decl, "violated", [] if deletes else watch)
+            violated, functions, lines, _ = _run(decl, "violated", [] if deletes else watch)
         finally:
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(original)
@@ -257,22 +303,59 @@ def _judge(decl):
         elif not deletes and not lines:
             problems.append(f"violated run: the mutated lines of {m['file']} never executed")
     else:
-        violated, functions, _ = _run(decl, "violated", [])
+        violated, functions, _, _ = _run(decl, "violated", [])
         name = variant["perturbation"]
         called = any(p.endswith(PERTURBATIONS_FILE) and f == name for p, f in functions)
         if not called:
             problems.append(f"violated run: perturbation {name} was never called")
     report.append(f"violated run: exit {violated.returncode}")
-    if violated.returncode == 0:
-        problems.append("the test passes on the violated variant: it cannot catch this violation")
-    elif violated.returncode != TEST_FAILED:
-        problems.append(
-            f"the violated run ended with exit {violated.returncode}, not a test failure: "
-            "the variant broke the run instead of reaching the test"
-        )
+    problems += _violated_exit_problems(violated)
     if not _producer_ran(functions, producer):
         problems.append(
             f"violated run: producer {decl['producer']} never executed, so the violated input "
             "was not produced by the producing code"
+        )
+    return report, problems
+
+
+def _violated_exit_problems(violated):
+    if violated.returncode == 0:
+        return ["the test passes on the violated variant: it cannot catch this violation"]
+    if violated.returncode != TEST_FAILED:
+        return [
+            f"the violated run ended with exit {violated.returncode}, not a test failure: "
+            "the variant broke the run instead of reaching the test"
+        ]
+    return []
+
+
+def _judge_data_edit(decl):
+    """Both runs of a data edit: the test passes on the file as it is, fails on the edited
+    bytes, and opens the file in both; the original bytes are back afterwards."""
+    edit = decl["variant"]["data_edit"]
+    path = _abs(decl, edit["file"])
+    with open(path, "rb") as fh:
+        original = fh.read()
+    edited = original.replace(edit["old"].encode(), edit["new"].encode(), 1)
+    problems = []
+    correct, _, _, opened = _run(decl, "correct", [], [path])
+    report = [f"correct run: exit {correct.returncode}"]
+    if correct.returncode != 0:
+        problems.append(f"the test fails on the committed data (exit {correct.returncode})")
+    if path not in opened:
+        problems.append(f"correct run: the test never opened {edit['file']}")
+    try:
+        with open(path, "wb") as fh:
+            fh.write(edited)
+        violated, _, _, opened = _run(decl, "violated", [], [path])
+    finally:
+        with open(path, "wb") as fh:
+            fh.write(original)
+    report.append(f"violated run: exit {violated.returncode}")
+    problems += _violated_exit_problems(violated)
+    if path not in opened:
+        problems.append(
+            f"violated run: the test never opened {edit['file']}, so its failure is not "
+            "caused by the edit"
         )
     return report, problems

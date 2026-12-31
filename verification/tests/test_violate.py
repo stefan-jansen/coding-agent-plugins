@@ -563,3 +563,111 @@ def test_child_ignoring_the_environment_is_not_run_from_stale_bytecode(repo):
     )
     assert r.returncode == 0, r.stdout + r.stderr
     assert "violated run: exit 1" in r.stdout
+
+
+SOURCES = (
+    "id,date_read,primary_source\r\n"
+    "a,2026-11-02,https://arxiv.org/abs/2401.00001\r\n"
+    "b,2026-11-03,https://github.com/org/b\r\n"
+)
+
+TABLE_TEST = """\
+import csv
+from pathlib import Path
+
+
+def read(path):
+    with Path(path).open(newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
+def test_every_row_names_its_source():
+    rows = read("tables/sources.csv")
+    assert rows and all(row["primary_source"] for row in rows)
+
+
+def test_every_row_of_the_copy_names_its_source():
+    rows = read("tables/copy.csv")
+    assert rows and all(row["primary_source"] for row in rows)
+"""
+
+TABLE_AT_IMPORT_TEST = """\
+import csv
+import datetime
+
+with open("tables/sources.csv", newline="", encoding="utf-8") as fh:
+    DATES = [datetime.date.fromisoformat(r["date_read"]) for r in csv.DictReader(fh)]
+
+
+def test_dates_are_in_the_past():
+    assert all(d <= datetime.date.today() for d in DATES)
+"""
+
+EMPTY_SOURCE = {
+    "file": "tables/sources.csv",
+    "old": ",https://github.com/org/b\r\n",
+    "new": ",\r\n",
+}
+
+
+def violate_table(tmp_path, test, edit=EMPTY_SOURCE, test_file="test_tables.py"):
+    """A repository holding a hand-written table and its tests; no code produces the table."""
+    (tmp_path / "tables").mkdir(exist_ok=True)
+    (tmp_path / "tables" / "sources.csv").write_bytes(SOURCES.encode())
+    (tmp_path / "tables" / "copy.csv").write_bytes(SOURCES.encode())
+    (tmp_path / "test_tables.py").write_text(TABLE_TEST)
+    (tmp_path / "test_tables_at_import.py").write_text(TABLE_AT_IMPORT_TEST)
+    decl = {
+        "test": f"{test_file}::{test}",
+        "root": str(tmp_path),
+        "command": [sys.executable, "-m", "pytest", "-q"],
+        "variant": {"data_edit": edit},
+        "fixture": "tables/sources.csv as committed",
+    }
+    (tmp_path / "violation.json").write_text(json.dumps(decl))
+    return subprocess.run(
+        [sys.executable, BIN, "violate", str(tmp_path / "violation.json")],
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_data_edit_rejected_by_table_test_is_accepted(tmp_path):
+    # Prevents: a test of a hand-written table, which no code produces, being refused for want
+    # of a producer, so its coverage row can only be waived.
+    r = violate_table(tmp_path, "test_every_row_names_its_source")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "correct run: exit 0" in r.stdout
+    assert "violated run: exit 1" in r.stdout
+
+
+def test_data_edit_on_a_file_the_test_never_reads_is_rejected(tmp_path):
+    # Prevents: accepting a test that checks another copy of the table, or none, whose failure
+    # cannot come from the edit.
+    r = violate_table(tmp_path, "test_every_row_of_the_copy_names_its_source")
+    assert r.returncode == 1
+    assert "never opened tables/sources.csv" in r.stderr
+
+
+def test_data_edit_restores_the_file(tmp_path):
+    # Prevents: the committed table left edited, or with its line endings rewritten, after a
+    # run, including one whose violated run crashes at collection instead of failing a test.
+    r = violate_table(tmp_path, "test_every_row_names_its_source")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (tmp_path / "tables" / "sources.csv").read_bytes() == SOURCES.encode()
+
+    bad_date = {"file": "tables/sources.csv", "old": "2026-11-03", "new": "2026-13-03"}
+    r = violate_table(
+        tmp_path, "test_dates_are_in_the_past", bad_date, test_file="test_tables_at_import.py"
+    )
+    assert r.returncode == 1
+    assert "not a test failure" in r.stderr
+    assert (tmp_path / "tables" / "sources.csv").read_bytes() == SOURCES.encode()
+
+
+def test_data_edit_text_must_occur_once_before_anything_runs(tmp_path):
+    twice = {"file": "tables/sources.csv", "old": "2026-11-0", "new": "2027-11-0"}
+    r = violate_table(tmp_path, "test_every_row_names_its_source", twice)
+    assert r.returncode == 1
+    assert "need exactly 1" in r.stderr
+    assert "correct run" not in r.stdout
