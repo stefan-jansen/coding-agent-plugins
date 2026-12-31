@@ -20,6 +20,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
 
+      - name: allow unprivileged mount namespaces (the noatime test of verification violate)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: verification tests
         run: uv run --with pytest --with polars --with pyarrow pytest -q -rs verification/tests
 
