@@ -290,3 +290,51 @@ def test_an_author_decision_must_say_who_decided_it(unit):
     r = cli("coverage", unit / "plan.md", "--issue", "1")
     assert r.returncode == 1
     assert "full-panel: decided_by: an author's decision names who made it" in r.stderr
+
+
+TABLE_PLAN = """# Plan: sources
+
+### Milestone: `v1 - sources`
+
+**Issue 1 - Sources table**
+
+Premises: none - the claim below carries the issue
+
+### Claims
+
+| Id | Claim | How it could be false |
+|---|---|---|
+| sourced | every row of the sources table names its primary source | a cell is left empty |
+
+Closes: sourced
+Advances: none
+"""
+
+
+def test_a_hand_written_table_is_covered_by_a_data_edit(tmp_path):
+    # Prevents: a claim about a hand-written table, which no code produces, staying uncovered
+    # or waived although its test fails on an edited copy of the table.
+    from test_violate import EMPTY_SOURCE, SOURCES, TABLE_TEST
+
+    repo = tmp_path / "repo"
+    (repo / "tables").mkdir(parents=True)
+    (repo / "tables" / "sources.csv").write_bytes(SOURCES.encode())
+    (repo / "test_tables.py").write_text(TABLE_TEST)
+    (tmp_path / "plan.md").write_text(TABLE_PLAN)
+    (tmp_path / "sourced.json").write_text(
+        json.dumps(
+            {
+                "test": "test_tables.py::test_every_row_names_its_source",
+                "root": "repo",
+                "command": [sys.executable, "-m", "pytest", "-q"],
+                "variant": {"data_edit": EMPTY_SOURCE},
+                "fixture": "tables/sources.csv as committed",
+            }
+        )
+    )
+    row = {"item": "sourced", "status": "test", "level": "test", "declaration": "sourced.json"}
+    write_evidence(tmp_path, [row])
+    r = cli("coverage", tmp_path / "plan.md", "--issue", "1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "covered=1" in r.stdout and "uncovered=0" in r.stdout
+    assert (repo / "tables" / "sources.csv").read_bytes() == SOURCES.encode()
