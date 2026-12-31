@@ -11,7 +11,8 @@ the file:line pairs listed in $VERIFICATION_TRACE_LINES (comma-separated), which
 code mutation was applied. Opened lists which of the files in $VERIFICATION_TRACE_OPENS
 (separated by os.pathsep) the process opened, as the interpreter's `open` audit event reports
 it: through open(), io, pathlib or os.open, which covers the csv module and pandas. A reader
-that opens the file in native code, such as Polars or pyarrow, raises no such event. A child started with its own env keeps the trace, because subprocess.Popen
+that opens the file in native code, such as Polars or pyarrow, raises no such event; violate
+sees those through the file's access time. A child started with its own env keeps the trace, because subprocess.Popen
 adds the trace variables back. A Python child started with -S, -I or -E would not load this
 module, so subprocess.Popen starts it through _verification_bootstrap.py, which loads it and
 then runs the child's target unchanged. A child that ends with os._exit (a multiprocessing

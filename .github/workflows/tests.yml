@@ -21,7 +21,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
 
       - name: verification tests
-        run: uv run --with pytest pytest -q verification/tests
+        run: uv run --with pytest --with polars --with pyarrow pytest -q -rs verification/tests
 
       - name: shell tests (every */bin/test_*.sh and scripts/test_*.sh)
         run: |

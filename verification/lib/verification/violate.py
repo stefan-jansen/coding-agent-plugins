@@ -18,8 +18,11 @@ from primary sources, which no code produces: the declaration names no producer.
 applied to the file's bytes for the violated run and the original bytes are written back
 afterwards, also when that run crashes. In place of the producer criterion, both runs must
 open the edited file, so a test that reads another copy, or none, is rejected. An open counts
-when it goes through Python's `open` audit event (open(), io, pathlib, os.open: the csv module
-and pandas); a reader that opens the file in native code, such as Polars, is not seen.
+when Python's `open` audit event reports it (open(), io, pathlib, os.open: the csv module and
+pandas) or when the file's access time, set to 0 before each run, has moved after it (a reader
+in native code, such as Polars or pyarrow). Where the filesystem keeps no access times
+(noatime) and no Python open was seen, the tool reports that it cannot tell. Another process
+reading the file during a run counts as an open.
 
 Instead of `fixture`, a declaration may list `fixtures`, smallest first:
 
@@ -130,8 +133,7 @@ def _data_edit_problems(decl, edit):
         source = sources[0] if sources else target
         if not os.path.isfile(source):
             continue
-        with open(source, "rb") as fh:
-            count = fh.read().count(edit["old"].encode())
+        count = _read_keeping_times(source).count(edit["old"].encode())
         if count != 1:
             where = f" (fixture {fx.get('name')})" if sources else ""
             problems.append(
@@ -331,31 +333,76 @@ def _violated_exit_problems(violated):
 
 def _judge_data_edit(decl):
     """Both runs of a data edit: the test passes on the file as it is, fails on the edited
-    bytes, and opens the file in both; the original bytes are back afterwards."""
+    bytes, and opens the file in both. The original bytes, access and modification times are
+    back afterwards, also when a run crashes."""
     edit = decl["variant"]["data_edit"]
     path = _abs(decl, edit["file"])
-    with open(path, "rb") as fh:
-        original = fh.read()
+    before = os.stat(path)
+    original = _read_keeping_times(path)
     edited = original.replace(edit["old"].encode(), edit["new"].encode(), 1)
-    problems = []
-    correct, _, _, opened = _run(decl, "correct", [], [path])
-    report = [f"correct run: exit {correct.returncode}"]
-    if correct.returncode != 0:
-        problems.append(f"the test fails on the committed data (exit {correct.returncode})")
-    if path not in opened:
-        problems.append(f"correct run: the test never opened {edit['file']}")
     try:
+        correct, correct_opened = _run_watching(decl, "correct", path)
         with open(path, "wb") as fh:
             fh.write(edited)
-        violated, _, _, opened = _run(decl, "violated", [], [path])
+        violated, violated_opened = _run_watching(decl, "violated", path)
     finally:
         with open(path, "wb") as fh:
             fh.write(original)
-    report.append(f"violated run: exit {violated.returncode}")
+        os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    report = [
+        f"correct run: exit {correct.returncode}",
+        f"violated run: exit {violated.returncode}",
+    ]
+    problems = []
+    if correct.returncode != 0:
+        problems.append(f"the test fails on the committed data (exit {correct.returncode})")
     problems += _violated_exit_problems(violated)
-    if path not in opened:
-        problems.append(
-            f"violated run: the test never opened {edit['file']}, so its failure is not "
-            "caused by the edit"
-        )
+    atime_kept = None
+    for run, opened in (("correct", correct_opened), ("violated", violated_opened)):
+        if opened:
+            continue
+        if atime_kept is None:
+            atime_kept = _access_time_kept(os.path.dirname(path))
+        if atime_kept:
+            problems.append(f"{run} run: the test never opened {edit['file']}")
+        else:
+            problems.append(
+                f"{run} run: cannot tell whether the test opened {edit['file']}: no Python open "
+                "of it was seen, and its filesystem does not keep access times (noatime), "
+                "which is how a native reader's open is seen"
+            )
     return report, problems
+
+
+def _read_keeping_times(path):
+    """The file's bytes, with the access time this read may move put back: violate's own reads
+    leave a table's times as they were."""
+    st = os.stat(path)
+    with open(path, "rb") as fh:
+        data = fh.read()
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    return data
+
+
+def _run_watching(decl, variant, path):
+    """Run the test and report whether it opened `path`: through Python's `open` audit event,
+    or, for a reader in native code, by its access time moving off 0. The modification time
+    stays, so relatime updates an access time older than it on the first read."""
+    os.utime(path, ns=(0, os.stat(path).st_mtime_ns))
+    proc, _, _, opened = _run(decl, variant, [], [path])
+    return proc, path in opened or os.stat(path).st_atime_ns != 0
+
+
+def _access_time_kept(directory):
+    """Whether a read moves the access time on the filesystem holding `directory`, probed on a
+    file of its own there (a noatime mount never moves it)."""
+    fd, probe = tempfile.mkstemp(prefix=".verification-atime-", dir=directory)
+    try:
+        os.write(fd, b"x")
+        os.close(fd)
+        os.utime(probe, ns=(0, os.stat(probe).st_mtime_ns))
+        with open(probe, "rb") as fh:
+            fh.read()
+        return os.stat(probe).st_atime_ns != 0
+    finally:
+        os.unlink(probe)
