@@ -224,8 +224,9 @@ needed, is one missing? When something changes:
    evidence and your recommendation, and change `spec.md` along with the plan. Every other change
    is yours to make: reword, split, join, reorder, add or drop issues.
 3. Edit the issues in `plan.md`. Never change or reuse the key of an issue that exists; a new one
-   gets a new key. The numbers give the order of the work. Run `check_plan.py --strict --spec`;
-   an older plan, or one the user took without a review, fails on the review alone.
+   gets a new key. The numbers give the order of the work. Run `check_plan.py --strict --spec`,
+   with every plan of that spec; an older plan, or one the user took without a review, fails on
+   the review alone.
 4. Run `update_issues.py`, read the changes it shows, then run it with `--apply`:
 
    ```bash
@@ -237,7 +238,8 @@ needed, is one missing? When something changes:
    `## Changes` names by key. It writes nothing while a person has edited a text that the plan
    changed too, or an agent works on an issue that would change. Read what the person wrote and
    carry it into the plan where it belongs; then `--overwrite <N>` takes the plan's text and
-   `--keep <N>` leaves the issue. Tell the agent that holds a claimed issue before you change it.
+   `--keep <N>` leaves the issue. A line `Waits for: <what>` stays as it is on GitHub.
+   Tell the agent that holds a claimed issue before you change it.
 
 One session changes the plan: the one that runs the milestone. A session for one issue changes
 only its own issue, when it splits it, and reports what concerns others in its record.
@@ -278,7 +280,8 @@ worker for each ready issue:
 workbench start --role worker --issue <owner>/<repo>#<N>
 ```
 
-- A ready issue is open, has no open blocker and has no branch `issue-<N>`.
+- A ready issue is open, has no open blocker, no branch `issue-<N>` and no line
+  `Waits for: <what>`, except one whose date has passed.
 - A research issue takes `--role investigator`.
 - At most three workers run at once, and two only when their issues change different files.
 - A worker ends with its issue. The next issue gets a new worker, never a message to an old one.
